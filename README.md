@@ -544,7 +544,7 @@ prepared, and refuses other bytes with the typed code `asset_mismatch`.
 
 `OwnerIntent` is what the owner asked for with one owner step that signs a transaction: the action
 (`OwnerIntentAction`), the signed-in owner, the wallet kind, the `ReviewedPolicy` and, as the action needs them, the
-wallet, the agent's key, the amount and the code hash of the owner's build. A host takes each value from the owner's
+wallet, the installation's identifier, the agent's key, the amount and the code hash of the owner's build. A host takes each value from the owner's
 own input on its page and copies none from the prepared step. A workflow hands the intent to the rail's signing
 element with the step; the rail compares the two before the wallet opens and refuses a step that differs with the
 typed code `owner_step_differs` and a text that names what differs. The rail bounds what the service chooses and the

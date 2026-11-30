@@ -184,6 +184,7 @@ void [knownCode, unknownCode, reader, firstTitle, entryCause, step, listed, alwa
 // An owner intent names the action, the owner, the wallet kind and the reviewed policy. A stop of an installed
 // wallet returns its funds; the creation of a wallet names no wallet.
 const stopIntent: OwnerIntent = { action: 'return', owner: 'o', walletKind: 'native', reviewed, wallet: 'w', agent: 'a' };
+const pauseIntent: OwnerIntent = { action: 'pause', owner: 'o', walletKind: 'standard', reviewed, wallet: 'w', installation: 'i' };
 const creation: OwnerIntent = { action: 'create_wallet', owner: 'o', walletKind: 'custom', reviewed, agent: 'a', amount: '5', codeHash: 'c'.repeat(64) };
 const intentActions: readonly OwnerIntentAction[] = ['create_wallet', 'extend', 'fund', 'update_params', 'pause', 'resume', 'return', 'close'];
 // @ts-expect-error An intent names the policy that the owner reviewed.
@@ -191,4 +192,4 @@ const unreviewed: OwnerIntent = { action: 'pause', owner: 'o', walletKind: 'nati
 // @ts-expect-error A message approval is no transaction step: it has no intent action.
 const approval: OwnerIntentAction = 'approve_policy';
 const differs: ErrorCode = 'owner_step_differs';
-void [stopIntent, creation, intentActions, unreviewed, approval, differs];
+void [stopIntent, pauseIntent, creation, intentActions, unreviewed, approval, differs];

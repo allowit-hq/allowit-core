@@ -771,6 +771,11 @@ export interface OwnerIntent {
   readonly reviewed: ReviewedPolicy;
   /** The wallet of the policy, for a step on an installed wallet. The creation of a wallet names none. */
   readonly wallet?: string | undefined;
+  /**
+   * The identifier of the policy's installation, as the policy's own record names it. On a rail whose wallet address
+   * follows from the owner's account and this identifier, the rail refuses a step on any other wallet.
+   */
+  readonly installation?: string | undefined;
   /** The agent's key of the reviewed policy. */
   readonly agent?: string | undefined;
   /** The amount that a creation or a funding moves into the wallet, as decimal text in the wallet's asset. */
