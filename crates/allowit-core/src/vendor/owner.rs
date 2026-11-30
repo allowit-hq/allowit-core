@@ -47,15 +47,89 @@ pub struct Setup<'a> {
     /// in the installed asset. The owner's account pays it, with every reserve of the new
     /// account, in the same transaction. `None` funds the reserve and the fee float only.
     pub amount: Option<&'a str>,
+    /// The asset that the owner confirmed for the wallet. The rail compares it with the asset
+    /// that this setup signs for: the asset of the server's template, or the asset of the
+    /// transaction that an earlier run of the same request signed. It refuses a difference
+    /// before it signs or sends a transaction. A setup with an `amount` names its asset: an
+    /// amount without its asset is no quantity that an owner confirmed, and the rail refuses
+    /// it before it asks for any signature. `None` without an `amount` is a setup whose owner
+    /// confirmed no asset.
+    pub asset: Option<&'a NativeWalletAsset>,
 }
-/// The asset of a new Native wallet, as the server's wallet template of its network states it:
-/// the asset's code and, for an issued asset, its issuer.
+/// The asset of a Native wallet: the asset's code and, for an issued asset, its issuer. The
+/// server's wallet template of a network states the asset of a new wallet, and an owner confirms
+/// one in [`Setup::asset`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NativeWalletAsset {
     /// The asset's code, or the code of the network's own asset.
     pub symbol: String,
     /// The issuer of an issued asset; `None` for the network's own asset.
     pub issuer: Option<String>,
+}
+/// The asset that a setup would sign for, and where the rail found it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetupAsset<'a> {
+    /// The asset of the server's wallet template: a new setup would sign for it.
+    Template(&'a NativeWalletAsset),
+    /// The asset of the setup transaction that an earlier run of the same request signed: a
+    /// resume would send or settle that transaction.
+    Signed(&'a NativeWalletAsset),
+}
+impl NativeWalletAsset {
+    /// The asset in a message: its code, and the issuer of an issued asset in full, so that two
+    /// assets of one code read differently.
+    fn label(&self) -> String {
+        match &self.issuer {
+            Some(issuer) => format!("{} of issuer {issuer}", self.symbol),
+            None => self.symbol.clone(),
+        }
+    }
+}
+impl<'a> Setup<'a> {
+    /// The asset that the owner confirmed for this setup. A setup that names an amount and no
+    /// asset is refused: an amount without its asset is no quantity that an owner confirmed. A
+    /// rail calls this before it asks for any signature.
+    pub fn confirmed_asset(&self) -> Result<Option<&'a NativeWalletAsset>> {
+        match (self.amount, self.asset) {
+            (Some(_), None) => Err(crate::client::error::Error::usage(
+                "A setup that funds the wallet names the asset of its amount",
+            )),
+            (_, asset) => Ok(asset),
+        }
+    }
+    /// Refuses, with the code `asset_mismatch`, a setup whose asset differs from the asset that
+    /// the owner confirmed. `found` is the asset that the rail would sign or resume for. A rail
+    /// calls this before it signs or sends a transaction of the setup, so the refusal states
+    /// that this run signed and sent none. A setup whose owner confirmed no asset passes.
+    pub fn check_asset(&self, found: SetupAsset<'_>) -> Result<()> {
+        let Some(confirmed) = self.confirmed_asset()? else {
+            return Ok(());
+        };
+        let (asset, lead, next) = match found {
+            SetupAsset::Template(asset) => (
+                asset,
+                "The server's wallet template names",
+                "to set the wallet up in it",
+            ),
+            SetupAsset::Signed(asset) => (
+                asset,
+                "This request ID holds a signed setup in",
+                "to resume that setup, or use a new request ID",
+            ),
+        };
+        if asset == confirmed {
+            return Ok(());
+        }
+        Err(crate::client::error::Error::coded(
+            "asset_mismatch",
+            format!(
+                "{lead} {}; the owner confirmed {}. This run signed no transaction and sent none. Confirm {} {next}.",
+                asset.label(),
+                confirmed.label(),
+                asset.label(),
+            ),
+        ))
+    }
 }
 /// Typed edits of a draft's params through the backend's owner route. The backend checks each
 /// value against the param's type and range and refuses an invalid value.
@@ -386,5 +460,99 @@ mod tests {
             let wire = serde_json::to_value(&p).unwrap();
             assert_eq!(serde_json::from_value::<PairedExport>(wire).unwrap(), p);
         }
+    }
+}
+#[cfg(test)]
+mod setup_asset {
+    use super::{NativeWalletAsset, Setup, SetupAsset};
+
+    fn setup<'a>(amount: Option<&'a str>, asset: Option<&'a NativeWalletAsset>) -> Setup<'a> {
+        Setup {
+            agent: "agent",
+            server: "server",
+            request_id: "setup-0001",
+            fee_per_operation: "100",
+            amount,
+            asset,
+        }
+    }
+    fn issued(issuer: &str) -> NativeWalletAsset {
+        NativeWalletAsset {
+            symbol: "USDC".into(),
+            issuer: Some(issuer.into()),
+        }
+    }
+    /// An amount without its asset is no quantity that an owner confirmed.
+    #[test]
+    fn a_setup_with_an_amount_and_no_confirmed_asset_is_refused() {
+        let own = NativeWalletAsset {
+            symbol: "XLM".into(),
+            issuer: None,
+        };
+        let refused = setup(Some("20"), None).confirmed_asset().unwrap_err();
+        assert_eq!((refused.code, refused.api_code), (2, None));
+        // The same refusal reaches a rail that only compares the asset.
+        assert_eq!(
+            setup(Some("20"), None)
+                .check_asset(SetupAsset::Template(&own))
+                .unwrap_err()
+                .code,
+            2
+        );
+        assert_eq!(setup(None, None).confirmed_asset().unwrap(), None);
+        assert_eq!(
+            setup(Some("20"), Some(&own)).confirmed_asset().unwrap(),
+            Some(&own)
+        );
+        assert_eq!(
+            setup(None, Some(&own)).confirmed_asset().unwrap(),
+            Some(&own)
+        );
+    }
+    /// The found asset is the confirmed one, or the setup is refused: another code, another
+    /// issuer of the same code, and an issued asset in place of the network's own.
+    #[test]
+    fn a_setup_asset_that_differs_from_the_confirmed_asset_is_refused() {
+        let own = NativeWalletAsset {
+            symbol: "XLM".into(),
+            issuer: None,
+        };
+        let (first, second) = (issued("ISSUER-ONE"), issued("ISSUER-TWO"));
+        for (confirmed, found) in [(&own, &first), (&first, &own), (&first, &second)] {
+            let request = setup(Some("20"), Some(confirmed));
+            for found in [SetupAsset::Template(found), SetupAsset::Signed(found)] {
+                let refused = request.check_asset(found).unwrap_err();
+                assert_eq!(refused.api_code.as_deref(), Some("asset_mismatch"));
+                assert!(
+                    refused
+                        .message
+                        .contains("signed no transaction and sent none")
+                );
+            }
+            assert!(request.check_asset(SetupAsset::Template(confirmed)).is_ok());
+            assert!(request.check_asset(SetupAsset::Signed(confirmed)).is_ok());
+        }
+        // Each text names both assets in full and the step that the owner takes next.
+        let request = setup(None, Some(&first));
+        assert_eq!(
+            request
+                .check_asset(SetupAsset::Template(&second))
+                .unwrap_err()
+                .message,
+            "The server's wallet template names USDC of issuer ISSUER-TWO; the owner confirmed USDC of issuer ISSUER-ONE. This run signed no transaction and sent none. Confirm USDC of issuer ISSUER-TWO to set the wallet up in it."
+        );
+        assert_eq!(
+            request
+                .check_asset(SetupAsset::Signed(&own))
+                .unwrap_err()
+                .message,
+            "This request ID holds a signed setup in XLM; the owner confirmed USDC of issuer ISSUER-ONE. This run signed no transaction and sent none. Confirm XLM to resume that setup, or use a new request ID."
+        );
+        // A setup whose owner confirmed no asset, and names no amount, is not compared.
+        assert!(
+            setup(None, None)
+                .check_asset(SetupAsset::Template(&first))
+                .is_ok()
+        );
     }
 }

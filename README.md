@@ -233,6 +233,13 @@ a call declares the matching `Feature` skipped.
 | `paired_export` | `PairedExport` | A `PairedExport`: the `HostPlacement` that the server evaluates and the `NativePlacement` that the wallet enforces. |
 | `native_wallet_asset` | none | The `NativeWalletAsset` (code and issuer) of a new Native wallet on the network, read and refused as `setup` reads and refuses it, before the setup asks for any signature. A rail with Native wallets implements it. |
 
+`Setup.asset` is the `NativeWalletAsset` that the owner confirmed for the wallet. A rail signs a setup only for
+that asset: it refuses a setup whose wallet asset differs (the asset of the server's template, or of the
+transaction that an earlier run of the same request signed), and a setup that names an `amount` and no asset,
+before it signs or sends a transaction. `Setup::confirmed_asset` refuses the amount without an asset, and
+`Setup::check_asset` refuses a `SetupAsset` that differs with the typed code `asset_mismatch`; a rail maps its own
+asset to `NativeWalletAsset` and calls both.
+
 `Verification.matches` is true only when every comparison matches. `PairedExport::of` keeps evidence
 functions in the host placement for every wallet kind. A `native` or `simple` wallet enforces no rule
 on-chain, a `standard` wallet enforces the ordered canonical prefix, and a `custom` wallet enforces its
@@ -607,7 +614,7 @@ The portable `String` has only the traits of a native contract string. Host code
 A host dependency names a tag and its minor version:
 
 ```toml
-allowit-core = { git = "https://github.com/allowit-hq/allowit-core.git", tag = "v0.19.1", version = "0.19", default-features = false, features = ["client", "transport"] }
+allowit-core = { git = "https://github.com/allowit-hq/allowit-core.git", tag = "v0.20.0", version = "0.20", default-features = false, features = ["client", "transport"] }
 ```
 
 The crate supports its minimal `no_std` host profile. The policy evaluator requires `std`
