@@ -752,6 +752,32 @@ export interface ReviewedPolicy {
   readonly tier?: unknown;
   readonly asset?: WalletAsset | null | undefined;
 }
+/** The action that an owner asks for with one owner step that signs a transaction. */
+export type OwnerIntentAction = 'create_wallet' | 'extend' | 'fund' | 'update_params' | 'pause' | 'resume' | 'return' | 'close';
+/**
+ * What the owner asked for with one owner step, as the host's page holds it from the owner's own input: the signed-in
+ * account, the reviewed policy and the action that the owner chose. A host copies no value of the prepared step into
+ * it. The rail's signing element compares the prepared step with it before the wallet opens, and refuses a step
+ * that differs with the code \`owner_step_differs\` and a text that names what differs. A value that the service
+ * chooses and the owner does not review, such as a fee within the rail's ceiling, is the rail's to bound.
+ */
+export interface OwnerIntent {
+  readonly action: OwnerIntentAction;
+  /** The signed-in owner account. */
+  readonly owner: string;
+  /** The wallet kind of the reviewed policy. */
+  readonly walletKind: WalletKindId;
+  /** The policy that the owner reviewed. For a change of values, \`params\` holds every value after the change. */
+  readonly reviewed: ReviewedPolicy;
+  /** The wallet of the policy, for a step on an installed wallet. The creation of a wallet names none. */
+  readonly wallet?: string | undefined;
+  /** The agent's key of the reviewed policy. */
+  readonly agent?: string | undefined;
+  /** The amount that a creation or a funding moves into the wallet, as decimal text in the wallet's asset. */
+  readonly amount?: string | undefined;
+  /** The code hash of the owner's own build of a Custom wallet's code: 64 lowercase hexadecimal characters. */
+  readonly codeHash?: string | undefined;
+}
 export interface OwnerChain {
   transaction(network: string, hash: string): Promise<TransactionRecord>;
   /**
