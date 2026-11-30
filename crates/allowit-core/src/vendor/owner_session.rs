@@ -237,8 +237,9 @@ pub const MAX_REFUSAL_DETAILS: usize = 4096;
 
 /// The error for a non-2xx owner reply. A typed body `{error, code, details}` keeps its `code` in
 /// [`Error::api_code`], its `error` text in the message and its `details` object in
-/// [`Error::details`]. An untyped server error of a
-/// state-changing request leaves the outcome unknown. A typed `network_unavailable` with
+/// [`Error::details`]. A server error of a state-changing request leaves the outcome unknown: the
+/// error is uncertain, and a typed one still keeps what the server said, such as a 503
+/// `sending_unavailable` and its advice. A typed `network_unavailable` with
 /// `details.retry = "same_request_id"` states that nothing was sent, so it is not uncertain.
 fn refusal(status: u16, body: &[u8], uncertain: bool) -> Error {
     let reply: Option<Value> = serde_json::from_slice(body).ok();
@@ -259,33 +260,34 @@ fn refusal(status: u16, body: &[u8], uncertain: bool) -> Error {
         .as_ref()
         .and_then(|r| text(&r["error"], 300))
         .unwrap_or_else(|| "Owner request was refused".into());
-    if uncertain && status >= 500 {
-        let unsent = code.as_deref() == Some(NETWORK_UNAVAILABLE)
-            && reply
-                .as_ref()
-                .is_some_and(|r| r["details"]["retry"] == "same_request_id");
-        if !unsent {
-            return Error::uncertain(
+    let unsent = code.as_deref() == Some(NETWORK_UNAVAILABLE)
+        && reply
+            .as_ref()
+            .is_some_and(|r| r["details"]["retry"] == "same_request_id");
+    let unknown = uncertain && status >= 500 && !unsent;
+    let Some(code) = code else {
+        return if unknown {
+            Error::uncertain(
                 "Policy creation returned a server error; inspect the owner workspace before any new generation",
-            );
-        }
+            )
+        } else {
+            Error::api(status, "Owner request was refused")
+        };
+    };
+    let mut error = Error::refused(status, code, message);
+    if unknown {
+        error.code = Error::uncertain("").code;
     }
-    match code {
-        Some(code) => {
-            let error = Error::refused(status, code, message);
-            // Only an object of a bounded size is kept, so a caller reads named fields.
-            match reply.and_then(|mut r| r.get_mut("details").map(Value::take)) {
-                Some(details)
-                    if details.is_object()
-                        && serde_json::to_vec(&details)
-                            .is_ok_and(|bytes| bytes.len() <= MAX_REFUSAL_DETAILS) =>
-                {
-                    error.with_details(details)
-                }
-                _ => error,
-            }
+    // Only an object of a bounded size is kept, so a caller reads named fields.
+    match reply.and_then(|mut r| r.get_mut("details").map(Value::take)) {
+        Some(details)
+            if details.is_object()
+                && serde_json::to_vec(&details)
+                    .is_ok_and(|bytes| bytes.len() <= MAX_REFUSAL_DETAILS) =>
+        {
+            error.with_details(details)
         }
-        None => Error::api(status, "Owner request was refused"),
+        _ => error,
     }
 }
 
@@ -317,6 +319,28 @@ mod tests {
         assert_eq!(refusal(502, b"bad gateway", true).code, 5);
         assert_eq!(refusal(503, &body("other"), true).code, 5);
         assert_eq!(refusal(502, b"bad gateway", false).status, Some(502));
+        // A typed server error of a state-changing request stays uncertain and keeps what the
+        // server said: its code, its text, its status and its details. A read keeps them too.
+        let held = json!({"error":"Every sending account of this server is sending an operation. Nothing was prepared. Send the request again in a few seconds.",
+            "code":"sending_unavailable","details":{"reason":"held"}});
+        let held = serde_json::to_vec(&held).unwrap();
+        let error = refusal(503, &held, true);
+        assert_eq!((error.code, error.status), (5, Some(503)));
+        assert_eq!(error.api_code.as_deref(), Some("sending_unavailable"));
+        assert!(
+            error
+                .message
+                .ends_with("Nothing was prepared. Send the request again in a few seconds."),
+            "{error}"
+        );
+        assert_eq!(error.detail("reason"), Some("held"));
+        let read = refusal(503, &held, false);
+        assert_eq!((read.code, read.status), (4, Some(503)));
+        assert_eq!(read.api_code.as_deref(), Some("sending_unavailable"));
+        // A server error with a code that is no plain identifier is untyped.
+        let hostile = json!({"error":"x","code":"Bad Code"});
+        let error = refusal(503, &serde_json::to_vec(&hostile).unwrap(), true);
+        assert_eq!((error.code, error.status, error.api_code), (5, None, None));
         // The server states that nothing was sent.
         let unsent = json!({"error":"Network unavailable","code":NETWORK_UNAVAILABLE,"details":{"retry":"same_request_id"}});
         let error = refusal(503, &serde_json::to_vec(&unsent).unwrap(), true);
