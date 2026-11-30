@@ -478,7 +478,7 @@ mod setup_asset {
     }
     fn issued(issuer: &str) -> NativeWalletAsset {
         NativeWalletAsset {
-            symbol: "USDC".into(),
+            symbol: "TKN".into(),
             issuer: Some(issuer.into()),
         }
     }
@@ -486,7 +486,7 @@ mod setup_asset {
     #[test]
     fn a_setup_with_an_amount_and_no_confirmed_asset_is_refused() {
         let own = NativeWalletAsset {
-            symbol: "XLM".into(),
+            symbol: "OWN".into(),
             issuer: None,
         };
         let refused = setup(Some("20"), None).confirmed_asset().unwrap_err();
@@ -514,7 +514,7 @@ mod setup_asset {
     #[test]
     fn a_setup_asset_that_differs_from_the_confirmed_asset_is_refused() {
         let own = NativeWalletAsset {
-            symbol: "XLM".into(),
+            symbol: "OWN".into(),
             issuer: None,
         };
         let (first, second) = (issued("ISSUER-ONE"), issued("ISSUER-TWO"));
@@ -539,14 +539,14 @@ mod setup_asset {
                 .check_asset(SetupAsset::Template(&second))
                 .unwrap_err()
                 .message,
-            "The server's wallet template names USDC of issuer ISSUER-TWO; the owner confirmed USDC of issuer ISSUER-ONE. This run signed no transaction and sent none. Confirm USDC of issuer ISSUER-TWO to set the wallet up in it."
+            "The server's wallet template names TKN of issuer ISSUER-TWO; the owner confirmed TKN of issuer ISSUER-ONE. This run signed no transaction and sent none. Confirm TKN of issuer ISSUER-TWO to set the wallet up in it."
         );
         assert_eq!(
             request
                 .check_asset(SetupAsset::Signed(&own))
                 .unwrap_err()
                 .message,
-            "This request ID holds a signed setup in XLM; the owner confirmed USDC of issuer ISSUER-ONE. This run signed no transaction and sent none. Confirm XLM to resume that setup, or use a new request ID."
+            "This request ID holds a signed setup in OWN; the owner confirmed TKN of issuer ISSUER-ONE. This run signed no transaction and sent none. Confirm OWN to resume that setup, or use a new request ID."
         );
         // A setup whose owner confirmed no asset, and names no amount, is not compared.
         assert!(
