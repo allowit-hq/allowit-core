@@ -140,6 +140,31 @@ pub struct UpdateParams<'a> {
     pub expected_revision: Option<u64>,
     pub fee_limit: &'a str,
 }
+/// One owner action on an installed wallet, for [`WalletStep`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WalletStepAction<'a> {
+    /// End the agent's payments. The wallet keeps what it holds, and its owner can resume it.
+    Pause,
+    /// Let the agent pay again.
+    Resume,
+    /// Return funds to the owner: `amount` of the installed asset, as decimal text, or every
+    /// spendable amount of the wallet when `None`. The wallet stays.
+    Withdraw { amount: Option<&'a str> },
+    /// Close a wallet of a kind that closes: it returns what it holds to its owner and leaves
+    /// its network.
+    Close,
+}
+/// One owner step on an installed wallet that needs no server: the rail builds the step from
+/// the owner's document and the owner's RPC endpoint, the owner's key signs it, and the rail
+/// sends it to the network. Nothing of it asks the server of [`Context`], so the owner can end
+/// the agent's payments and take the funds back while that server does not answer.
+pub struct WalletStep<'a> {
+    /// The owner's deployment, funding or update document of the installed policy.
+    pub document: &'a [u8],
+    pub action: WalletStepAction<'a>,
+    pub request_id: &'a str,
+    pub fee_limit: &'a str,
+}
 /// One compared fact of a verification: what the owner's document approves and what the
 /// ledger holds.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

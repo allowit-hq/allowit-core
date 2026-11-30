@@ -609,6 +609,24 @@ pub trait OwnerProvider {
             "This rail does not read the asset of a new Native wallet",
         ))
     }
+    /// Run one owner step on an installed wallet without the server: pause, resume, a return of
+    /// funds or the close of the wallet. The rail builds the step from the owner's document and
+    /// the RPC endpoint of `cx`, the signer of `cx` signs it, and the rail sends it to the
+    /// network and reads its receipt there. It asks the server of `cx` nothing, before or after.
+    /// The step is resume-safe under its request ID: the rail keeps the signed step in the
+    /// caller's store before it sends it, and the same request ID sends the same bytes again.
+    /// A step whose result the ledger already shows signs and sends nothing. The default
+    /// refuses.
+    fn wallet_step(
+        &self,
+        cx: &super::owner::Context<'_>,
+        r: super::owner::WalletStep<'_>,
+    ) -> super::error::Result<serde_json::Value> {
+        let _ = (cx, r);
+        Err(Error::unsupported(
+            "This rail takes no owner step without its server",
+        ))
+    }
 }
 
 #[cfg(test)]
@@ -1015,6 +1033,24 @@ mod defaults {
             signer: &Key,
             clock: &|| Ok(1),
         };
+        // A rail without owner steps of its own refuses each one. It opens no store and signs
+        // nothing.
+        use crate::vendor::owner::{WalletStep, WalletStepAction};
+        for action in [
+            WalletStepAction::Pause,
+            WalletStepAction::Resume,
+            WalletStepAction::Withdraw { amount: None },
+            WalletStepAction::Withdraw { amount: Some("1") },
+            WalletStepAction::Close,
+        ] {
+            let step = WalletStep {
+                document: b"{}",
+                action,
+                request_id: "step-0001",
+                fee_limit: "100",
+            };
+            assert_eq!(refused(Owner.wallet_step(&cx, step)), 3);
+        }
         assert_eq!(refused(Owner.native_wallet_asset(&cx)), 3);
     }
     /// A rail that does not read a receipt or bound an operation's expense is refused, never
