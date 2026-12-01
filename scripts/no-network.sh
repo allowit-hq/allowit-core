@@ -4,7 +4,9 @@
 # tests through this script, for example:
 #   cargo test --locked --no-run && scripts/no-network.sh cargo test --locked --offline
 # Linux: a systemd unit that may create no IP socket (needs sudo and systemd), as this user.
-#   It passes HOME, PATH and the Cargo and rustup settings; pass others with `env NAME=VALUE`.
+#   It passes HOME, PATH, PNPM_HOME and the Cargo and rustup settings; pass others with
+#   `env NAME=VALUE`. Without PNPM_HOME, pnpm looks for another store, finds node_modules stale
+#   and tries to install again.
 #   The command starts through /usr/bin/env, which finds it in that PATH (sudo's PATH may lack
 #   it), and systemd expands no variable in the arguments.
 # macOS: the built-in sandbox with network access denied. A sandbox cannot start inside another
@@ -19,7 +21,7 @@ fi
 case "$(uname -s)" in
 Linux)
   set -- --setenv=HOME="$HOME" --setenv=PATH="$PATH" --setenv=RUSTC_WRAPPER= -- /usr/bin/env "$@"
-  for name in CARGO_HOME CARGO_INCREMENTAL CARGO_TARGET_DIR CARGO_TERM_COLOR RUSTFLAGS RUSTUP_HOME RUSTUP_TOOLCHAIN; do
+  for name in CARGO_HOME CARGO_INCREMENTAL CARGO_TARGET_DIR CARGO_TERM_COLOR PNPM_HOME RUSTFLAGS RUSTUP_HOME RUSTUP_TOOLCHAIN; do
     eval "value=\${$name-}"
     if [ -n "$value" ]; then
       set -- --setenv="$name=$value" "$@"
