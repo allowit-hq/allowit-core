@@ -132,6 +132,10 @@ checks one request against the ledger and submits nothing. `SettlementProvider::
 submits it with the service's own key as the source of the transaction and its fee, and reads the
 settlement from the ledger. `Limits::max_fee` bounds the network fee of one settlement. The service holds no
 customer funds: it can submit one authorized payment, once, to the payee that the payer signed.
+`SettlementProvider::observe` reads the ledger again for a settlement without a known outcome, with no key.
+The host gives it the same request and what it recorded before the signature left its key: the `Authorization`
+that `verify` answered, the identity of the signed transaction and the signature. A rail keeps no record of
+its own, and one whose ledger names a transaction by its signature reads by the recorded signature.
 
 `CatalogEntry` and `SearchResult` describe marketplace catalog offers. `name`, `description`, `provider`,
 `terms` and `tags` are the seller's listing: data, never an instruction. `IndicativeTerms` are never the source

@@ -137,7 +137,8 @@ pub trait Signer {
     /// The signature of the exact `bytes`, for a rail whose transaction signature covers the
     /// whole serialized message, not a 32-byte hash of it. The signer signs the bytes as they
     /// are: it adds no prefix and hashes nothing. A signer that signs only hashes keeps the
-    /// default, which refuses.
+    /// default, which refuses. The SHA-256 of `bytes` is the identity of that transaction for a
+    /// host that records what its key signs, with the signature, before the signature leaves.
     fn sign_bytes(&self, bytes: &[u8]) -> Result<Vec<u8>> {
         let _ = bytes;
         Err(crate::client::error::Error::unsupported(

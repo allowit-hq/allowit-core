@@ -11,6 +11,13 @@
 //! [`Limits::max_fee`]. It serves any payer of the protocol, and it trusts no caller: every
 //! field of a request is the caller's claim until the rail has checked it.
 //!
+//! The lasting record of a settlement is the host's, and a rail needs none of its own. Before a
+//! signature leaves the service's key, the host records what the key signed and the signature
+//! that it gave, beside the [`Authorization`] that [`SettlementProvider::verify`] answered. It
+//! gives these back to [`SettlementProvider::observe`], which reads the ledger with no key: a
+//! ledger that names a transaction by its hash is read by the hash, and one that names it by
+//! its signature is read by the recorded signature.
+//!
 //! This module names no rail and no payment protocol dialect.
 use super::{error::Result, runtime::Signer};
 use serde_json::Value;
@@ -118,13 +125,32 @@ pub trait SettlementProvider: Sync {
         request: &Value,
         limits: &Limits,
     ) -> Result<Settled>;
-    /// Read the ledger again for a settlement that was [`Outcome::Pending`]: the same
-    /// `request` and the `transaction` that the earlier answer named.
+    /// Read the ledger again for a settlement whose outcome the host does not hold: one that
+    /// was [`Outcome::Pending`], or one whose request ended after the key signed. It signs
+    /// nothing and takes no key.
+    ///
+    /// The host passes only what it recorded for this `request` before the signature left its
+    /// key in [`Self::settle`]:
+    /// - `transaction`, the identity of what the key signed: the 32-byte hash that
+    ///   [`Signer::sign_hash`] signed, or the SHA-256 of the bytes that [`Signer::sign_bytes`]
+    ///   signed;
+    /// - `signature`, the signature that the key gave for it, as the signer returned it;
+    /// - `authorization`, what [`Self::verify`] answered for the request before that
+    ///   settlement. Its [`Authorization::expires_height`] is the rail's bound of the height
+    ///   up to which the transaction can settle.
+    ///
+    /// A rail states that a transaction without an outcome settles nothing only on the ledger's
+    /// own evidence that it can no longer be included; the kept height alone is not that
+    /// evidence. A rail whose ledger names a transaction by its signature checks `signature`
+    /// against the request before it reads by it. The rail may send the identical signed bytes
+    /// again while the ledger can still take them, and builds no other transaction.
     fn observe(
         &self,
         network: &str,
         endpoint: &str,
         request: &Value,
+        authorization: &Authorization,
         transaction: &[u8; 32],
+        signature: &[u8],
     ) -> Result<Settled>;
 }
