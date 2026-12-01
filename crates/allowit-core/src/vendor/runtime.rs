@@ -524,7 +524,8 @@ pub struct Settlement {
     /// the transaction's fee and the wallet pays none of it; what the wallet repaid for this
     /// operation when it repays the party that paid the fee; for a transaction that carries
     /// several operations, this operation's own share or repayment. It is the only fee figure
-    /// that a caller prices.
+    /// that a caller prices for the wallet's figures; what the host bore itself is
+    /// [`Settlement::host_fee_units`].
     pub fee_units: u128,
     /// The gas that the wallet counted itself for this operation in the receipt's transaction, in
     /// installed-asset units, for a wallet that counts its own gas: zero when it counted none, as
@@ -554,6 +555,29 @@ pub struct Settlement {
     /// carry and computes no carry of its own. A rail whose wallets repay no gas returns the carry
     /// that it took.
     pub gas_carry: u128,
+    /// The network fee that the host bore for this operation in the receipt's transaction, in
+    /// base units of the network's fee asset ([`super::plugin::RailPlugin::native_asset`]): this
+    /// operation's own share of the fee that the ledger debited from an account of the host's
+    /// own key (its server key, a sending account, or its account that paid a fee bump), less
+    /// what the wallet repaid for the operation and what its gas carry covered, down to zero. A
+    /// rail whose transaction carries several operations allocates the transaction's fee among
+    /// them as it does for the gas carry, so the shares of one transaction add up to no more
+    /// than the fee that the ledger debited.
+    ///
+    /// It is no part of [`Settlement::fee_units`] or [`Settlement::counted_gas`], which are the
+    /// wallet's figures, and it counts against no limit of the wallet. The caller charges it to
+    /// the request that made the operation, at its price of the fee asset, apart from the
+    /// wallet's accounting: once for the network, the operation and `transaction`, for every
+    /// settlement that states it, also an `Open` or a `Failed` one, whose transaction paid its
+    /// fee too. Applying the same settlement again charges nothing more.
+    ///
+    /// `Some(0)` states that the host bore nothing: the wallet repaid or its carry covered the
+    /// whole share. `None` states nothing: the wallet or another party paid the transaction's
+    /// fee, or the rail keeps no account of what its host bears, and a host that pays fees on
+    /// such a rail bears them itself. A rail that states a fee for a wallet which repays none of
+    /// it gives a zero `ExpenseBound::gas_units` for that wallet's operations: the fee ceiling
+    /// then bounds what the transaction may cost the host, and nothing of the wallet's spending.
+    pub host_fee_units: Option<u128>,
 }
 impl Settlement {
     /// What the operation adds to the figures that a server keeps for its wallet, with
@@ -1210,6 +1234,7 @@ mod tests {
             counted_gas: None,
             next_nonce: None,
             gas_carry: 0,
+            host_fee_units: None,
         };
         assert_eq!(
             settlement(OperationOutcome::Executed, Some(usage)).usage_for(500),

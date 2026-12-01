@@ -58,8 +58,9 @@ CAIP-2 network id. Engine, CLI and app reach vendor behavior only through the SD
 - What a receipt means and what an operation may spend, each refused by a rail that does not
   implement it: `settle_receipt` reads a receipt into a `Settlement` for one operation (the
   transaction's identity in the rail's own bytes, the `OperationOutcome`, the usage, the
-  operation's own fee, the counted gas, the next nonce and the gas carry; `Settlement::usage_for` is
-  what a server counts), `expense` bounds an operation's expense from the server's `FeeCeiling` into
+  operation's own fee, the counted gas, the next nonce, the gas carry and, when the rail states
+  it, the fee that the host's own key bore (`Settlement::host_fee_units`, which the caller charges
+  to the request and counts against no limit); `Settlement::usage_for` is what a server counts), `expense` bounds an operation's expense from the server's `FeeCeiling` into
   an `ExpenseBound`, and `ServerHooks::price_fee` prices a native fee in the wallet's asset: the fee
   ceiling at admission, and the operation's `Settlement::fee_units` at settlement when
   `Settlement::counted_gas` is `None`.
