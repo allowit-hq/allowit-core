@@ -522,6 +522,10 @@ pub trait OwnerProvider {
         document: &[u8],
         id: &str,
     ) -> super::error::Result<Box<serde_json::value::RawValue>>;
+    /// Sets up the agent's own wallet. The rail signs only for the asset that the owner
+    /// confirmed in [`Setup::asset`](super::owner::Setup::asset): it refuses a setup whose
+    /// wallet asset differs before it signs or sends a transaction. `Setup::check_asset` holds
+    /// that rule.
     fn setup(
         &self,
         cx: &super::owner::Context<'_>,
