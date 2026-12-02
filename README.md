@@ -545,11 +545,14 @@ prepared, and refuses other bytes with the typed code `asset_mismatch`.
 
 `OwnerIntent` is what the owner asked for with one owner step that signs a transaction: the action
 (`OwnerIntentAction`), the signed-in owner, the wallet kind, the `ReviewedPolicy` and, as the action needs them, the
-wallet, the installation's identifier, the agent's key, the amount and the code hash of the owner's build. A host takes each value from the owner's
-own input on its page and copies none from the prepared step. A workflow hands the intent to the rail's signing
-element with the step; the rail compares the two before the wallet opens and refuses a step that differs with the
-typed code `owner_step_differs` and a text that names what differs. The rail bounds what the service chooses and the
-owner does not review.
+wallet, the installation's identifier, the agent's key, the amount and the code hash of the owner's build. A host
+takes each value from its page, which holds the owner's own input and the records that it shows (the reviewed policy,
+its installation, the hash of a build), and copies none from the prepared step. Where a host takes a shown record
+from a service, the comparison holds against the step and not against that service. A workflow hands the intent to
+the rail's signing element with the step. This is the contract of a rail that makes the comparison: it compares the
+two before the wallet opens and refuses a step that differs with the typed code `owner_step_differs` and a text that
+names what differs, and it bounds what the service chooses and the owner does not review. A rail states in its own
+documents whether its element makes the comparison.
 
 The owner-review types (`OwnerReviewSnapshot`, `OwnerReview`, `OwnerReviewRow`, `PastDecision`, `OwnerAnswer` and the
 types that they use) describe what a server answers about a request that waits for its policy owner and about a

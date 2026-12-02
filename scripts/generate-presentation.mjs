@@ -755,10 +755,12 @@ export interface ReviewedPolicy {
 /** The action that an owner asks for with one owner step that signs a transaction. */
 export type OwnerIntentAction = 'create_wallet' | 'extend' | 'fund' | 'update_params' | 'pause' | 'resume' | 'return' | 'close';
 /**
- * What the owner asked for with one owner step, as the host's page holds it from the owner's own input: the signed-in
- * account, the reviewed policy and the action that the owner chose. A host copies no value of the prepared step into
- * it. The rail's signing element compares the prepared step with it before the wallet opens, and refuses a step
- * that differs with the code \`owner_step_differs\` and a text that names what differs. A value that the service
+ * What the owner asked for with one owner step, as the host's page holds it: the owner's own input (the signed-in
+ * account, the action that the owner chose, the amount) and the records that the page shows (the reviewed policy,
+ * its installation). A host copies no value of the prepared step into it. Where a host takes a shown record from a
+ * service, the comparison holds against the step and not against that service. A rail whose signing element makes
+ * the comparison compares the prepared step with the intent before the wallet opens, and refuses a step that
+ * differs with the code \`owner_step_differs\` and a text that names what differs. A value that the service
  * chooses and the owner does not review, such as a fee within the rail's ceiling, is the rail's to bound.
  */
 export interface OwnerIntent {
