@@ -233,12 +233,13 @@ a call declares the matching `Feature` skipped.
 | `paired_export` | `PairedExport` | A `PairedExport`: the `HostPlacement` that the server evaluates and the `NativePlacement` that the wallet enforces. |
 | `native_wallet_asset` | none | The `NativeWalletAsset` (code and issuer) of a new Native wallet on the network, read and refused as `setup` reads and refuses it, before the setup asks for any signature. A rail with Native wallets implements it. |
 
-`Setup.asset` is the `NativeWalletAsset` that the owner confirmed for the wallet. A rail signs a setup only for
-that asset: it refuses a setup whose wallet asset differs (the asset of the server's template, or of the
-transaction that an earlier run of the same request signed), and a setup that names an `amount` and no asset,
-before it signs or sends a transaction. `Setup::confirmed_asset` refuses the amount without an asset, and
-`Setup::check_asset` refuses a `SetupAsset` that differs with the typed code `asset_mismatch`; a rail maps its own
-asset to `NativeWalletAsset` and calls both.
+`Setup.asset` is the `NativeWalletAsset` that the owner confirmed for the wallet, and every setup names it. A rail
+signs a setup only for that asset: it refuses a setup whose wallet asset differs (the asset of the server's
+template, or of the transaction that an earlier run of the same request signed) before it signs or sends a
+transaction. `Setup::check_asset` refuses a `SetupAsset` that differs with the typed code `asset_mismatch`; a rail
+maps its own asset to `NativeWalletAsset` and calls it. `Setup.amount` is what the setup makes available for the
+agent's payments in that asset; whether the rail moves it into the wallet or approves it as an allowance is the
+rail's to state.
 
 `Verification.matches` is true only when every comparison matches. `PairedExport::of` keeps evidence
 functions in the host placement for every wallet kind. A `native` or `simple` wallet enforces no rule

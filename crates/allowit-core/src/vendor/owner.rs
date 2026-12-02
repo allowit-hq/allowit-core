@@ -37,24 +37,24 @@ pub struct Activate<'a> {
     pub server: Option<&'a str>,
     pub request_id: &'a str,
 }
-/// The setup of an agent's own wallet account: one owner transaction creates, funds and secures it.
+/// The setup of an agent's own wallet: one owner transaction sets it up for one agent and one
+/// server, in the asset that the owner confirmed.
 pub struct Setup<'a> {
     pub agent: &'a str,
     pub server: &'a str,
     pub request_id: &'a str,
     pub fee_per_operation: &'a str,
-    /// The amount that the setup moves into the wallet for the agent's payments, as decimal text
-    /// in the installed asset. The owner's account pays it, with every reserve of the new
-    /// account, in the same transaction. `None` funds the reserve and the fee float only.
+    /// The amount that the setup makes available for the agent's payments, as decimal text in
+    /// the asset of `asset`. What the rail signs for it is the rail's: one rail moves the amount
+    /// from the owner's account into the wallet in the setup transaction, another approves it as
+    /// the wallet's allowance and moves nothing. `None` makes nothing available yet.
     pub amount: Option<&'a str>,
-    /// The asset that the owner confirmed for the wallet. The rail compares it with the asset
-    /// that this setup signs for: the asset of the server's template, or the asset of the
-    /// transaction that an earlier run of the same request signed. It refuses a difference
-    /// before it signs or sends a transaction. A setup with an `amount` names its asset: an
-    /// amount without its asset is no quantity that an owner confirmed, and the rail refuses
-    /// it before it asks for any signature. `None` without an `amount` is a setup whose owner
-    /// confirmed no asset.
-    pub asset: Option<&'a NativeWalletAsset>,
+    /// The asset that the owner confirmed for the wallet. Every setup names it: a wallet is set
+    /// up in one asset, and a setup without it would sign for an asset that only the server
+    /// chose. The rail compares it with the asset that this setup signs for: the asset of the
+    /// server's template, or the asset of the transaction that an earlier run of the same
+    /// request signed. It refuses a difference before it signs or sends a transaction.
+    pub asset: &'a NativeWalletAsset,
 }
 /// The asset of a Native wallet: the asset's code and, for an issued asset, its issuer. The
 /// server's wallet template of a network states the asset of a new wallet, and an owner confirms
@@ -85,26 +85,13 @@ impl NativeWalletAsset {
         }
     }
 }
-impl<'a> Setup<'a> {
-    /// The asset that the owner confirmed for this setup. A setup that names an amount and no
-    /// asset is refused: an amount without its asset is no quantity that an owner confirmed. A
-    /// rail calls this before it asks for any signature.
-    pub fn confirmed_asset(&self) -> Result<Option<&'a NativeWalletAsset>> {
-        match (self.amount, self.asset) {
-            (Some(_), None) => Err(crate::client::error::Error::usage(
-                "A setup that funds the wallet names the asset of its amount",
-            )),
-            (_, asset) => Ok(asset),
-        }
-    }
+impl Setup<'_> {
     /// Refuses, with the code `asset_mismatch`, a setup whose asset differs from the asset that
     /// the owner confirmed. `found` is the asset that the rail would sign or resume for. A rail
     /// calls this before it signs or sends a transaction of the setup, so the refusal states
-    /// that this run signed and sent none. A setup whose owner confirmed no asset passes.
+    /// that this run signed and sent none.
     pub fn check_asset(&self, found: SetupAsset<'_>) -> Result<()> {
-        let Some(confirmed) = self.confirmed_asset()? else {
-            return Ok(());
-        };
+        let confirmed = self.asset;
         let (asset, lead, next) = match found {
             SetupAsset::Template(asset) => (
                 asset,
@@ -466,7 +453,7 @@ mod tests {
 mod setup_asset {
     use super::{NativeWalletAsset, Setup, SetupAsset};
 
-    fn setup<'a>(amount: Option<&'a str>, asset: Option<&'a NativeWalletAsset>) -> Setup<'a> {
+    fn setup<'a>(amount: Option<&'a str>, asset: &'a NativeWalletAsset) -> Setup<'a> {
         Setup {
             agent: "agent",
             server: "server",
@@ -482,33 +469,6 @@ mod setup_asset {
             issuer: Some(issuer.into()),
         }
     }
-    /// An amount without its asset is no quantity that an owner confirmed.
-    #[test]
-    fn a_setup_with_an_amount_and_no_confirmed_asset_is_refused() {
-        let own = NativeWalletAsset {
-            symbol: "OWN".into(),
-            issuer: None,
-        };
-        let refused = setup(Some("20"), None).confirmed_asset().unwrap_err();
-        assert_eq!((refused.code, refused.api_code), (2, None));
-        // The same refusal reaches a rail that only compares the asset.
-        assert_eq!(
-            setup(Some("20"), None)
-                .check_asset(SetupAsset::Template(&own))
-                .unwrap_err()
-                .code,
-            2
-        );
-        assert_eq!(setup(None, None).confirmed_asset().unwrap(), None);
-        assert_eq!(
-            setup(Some("20"), Some(&own)).confirmed_asset().unwrap(),
-            Some(&own)
-        );
-        assert_eq!(
-            setup(None, Some(&own)).confirmed_asset().unwrap(),
-            Some(&own)
-        );
-    }
     /// The found asset is the confirmed one, or the setup is refused: another code, another
     /// issuer of the same code, and an issued asset in place of the network's own.
     #[test]
@@ -519,7 +479,7 @@ mod setup_asset {
         };
         let (first, second) = (issued("ISSUER-ONE"), issued("ISSUER-TWO"));
         for (confirmed, found) in [(&own, &first), (&first, &own), (&first, &second)] {
-            let request = setup(Some("20"), Some(confirmed));
+            let request = setup(Some("20"), confirmed);
             for found in [SetupAsset::Template(found), SetupAsset::Signed(found)] {
                 let refused = request.check_asset(found).unwrap_err();
                 assert_eq!(refused.api_code.as_deref(), Some("asset_mismatch"));
@@ -533,7 +493,7 @@ mod setup_asset {
             assert!(request.check_asset(SetupAsset::Signed(confirmed)).is_ok());
         }
         // Each text names both assets in full and the step that the owner takes next.
-        let request = setup(None, Some(&first));
+        let request = setup(None, &first);
         assert_eq!(
             request
                 .check_asset(SetupAsset::Template(&second))
@@ -547,12 +507,6 @@ mod setup_asset {
                 .unwrap_err()
                 .message,
             "This request ID holds a signed setup in OWN; the owner confirmed TKN of issuer ISSUER-ONE. This run signed no transaction and sent none. Confirm OWN to resume that setup, or use a new request ID."
-        );
-        // A setup whose owner confirmed no asset, and names no amount, is not compared.
-        assert!(
-            setup(None, None)
-                .check_asset(SetupAsset::Template(&first))
-                .is_ok()
         );
     }
 }
