@@ -611,11 +611,12 @@ pub trait OwnerProvider {
     }
     /// Run one owner step on an installed wallet without the server: pause, resume, a return of
     /// funds or the close of the wallet. The rail builds the step from the owner's document and
-    /// the RPC endpoint of `cx`, the signer of `cx` signs it, and the rail sends it to the
-    /// network and reads its receipt there. It asks the server of `cx` nothing, before or after.
-    /// The step is resume-safe under its request ID: the rail keeps the signed step in the
-    /// caller's store before it sends it, and the same request ID sends the same bytes again.
-    /// A step whose result the ledger already shows signs and sends nothing. The default
+    /// the RPC endpoint of `cx`, asks the owner's confirmation of each transaction
+    /// ([`super::owner::WalletStep::confirm`]), the signer of `cx` signs it, and the rail sends
+    /// it to the network and reads its receipt there. It asks the server of `cx` nothing, before
+    /// or after. The step is resume-safe under its request ID: the rail keeps the signed step in
+    /// the caller's store before it sends it, and the same request ID sends the same bytes
+    /// again. A step whose result the ledger already shows signs and sends nothing. The default
     /// refuses.
     fn wallet_step(
         &self,
@@ -1048,6 +1049,7 @@ mod defaults {
                 action,
                 request_id: "step-0001",
                 fee_limit: "100",
+                confirm: &|_| unreachable!("the default asks the owner nothing"),
             };
             assert_eq!(refused(Owner.wallet_step(&cx, step)), 3);
         }

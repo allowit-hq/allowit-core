@@ -164,6 +164,14 @@ pub struct WalletStep<'a> {
     pub action: WalletStepAction<'a>,
     pub request_id: &'a str,
     pub fee_limit: &'a str,
+    /// The owner's confirmation of one transaction, before the owner's key signs it. The rail
+    /// calls it once for each transaction that the step signs, with what that transaction does
+    /// in the rail's own words: the network, the wallet, the action, and every key that gains
+    /// or loses authority and every amount and recipient that the transaction names. An error
+    /// ends the step: that transaction is not signed. A step whose result the ledger already
+    /// shows signs nothing and asks nothing, and so does a run that sends a transaction which
+    /// an earlier run of the same request ID signed.
+    pub confirm: &'a dyn Fn(&str) -> Result<()>,
 }
 /// One compared fact of a verification: what the owner's document approves and what the
 /// ledger holds.
