@@ -60,10 +60,10 @@ CAIP-2 network id. Engine, CLI and app reach vendor behavior only through the SD
   transaction's identity in the rail's own bytes, the `OperationOutcome`, the usage, the
   operation's own fee, the counted gas, the next nonce, the gas carry and, when the rail states
   it, the fee that the host's own key bore (`Settlement::host_fee_units`, which the caller charges
-  to the request and counts against no limit); `Settlement::usage_for` is what a server counts), `expense` bounds an operation's expense from the server's `FeeCeiling` into
-  an `ExpenseBound`, and `ServerHooks::price_fee` prices a native fee in the wallet's asset: the fee
-  ceiling at admission, and the operation's `Settlement::fee_units` at settlement when
-  `Settlement::counted_gas` is `None`.
+  to the request and counts against no limit); `Settlement::usage_for` is what a server counts),
+  `expense` bounds an operation's expense from the server's `FeeCeiling` into an `ExpenseBound`, and
+  `ServerHooks::price_fee` prices a native fee in the wallet's asset: the fee ceiling at admission,
+  and the operation's `Settlement::fee_units` at settlement when `Settlement::counted_gas` is `None`.
 - Owner steps that the caller sends, each refused by a rail that does not implement it:
   `validate_owner_signed` says whether a signed step may be sent now, for the installation that it
   acts on (none for a step that leaves before its wallet is installed). A refusal is typed:
@@ -640,7 +640,7 @@ The portable `String` has only the traits of a native contract string. Host code
 A host dependency names a tag and its minor version:
 
 ```toml
-allowit-core = { git = "https://github.com/allowit-hq/allowit-core.git", tag = "v0.22.0", version = "0.22", default-features = false, features = ["client", "transport"] }
+allowit-core = { git = "https://github.com/allowit-hq/allowit-core.git", tag = "v0.23.0", version = "0.23", default-features = false, features = ["client", "transport"] }
 ```
 
 The crate supports its minimal `no_std` host profile. The policy evaluator requires `std`
