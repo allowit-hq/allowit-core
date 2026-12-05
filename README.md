@@ -232,6 +232,7 @@ a call declares the matching `Feature` skipped.
 | `verify` | `Verify` | A `Verification`: each `Comparison` of the owner's document with the ledger, and the `StateReadback` with the installed revision, params and `Counters`. |
 | `paired_export` | `PairedExport` | A `PairedExport`: the `HostPlacement` that the server evaluates and the `NativePlacement` that the wallet enforces. |
 | `native_wallet_asset` | none | The `NativeWalletAsset` (code and issuer) of a new Native wallet on the network, read and refused as `setup` reads and refuses it, before the setup asks for any signature. A rail with Native wallets implements it. |
+| `wallet_step` | none | One owner step on an installed wallet without the server (`WalletStep`: pause, resume, a return of funds or the close of the wallet): the rail builds it from the owner's document and RPC endpoint, asks the owner's confirmation of each transaction in the rail's own words (`WalletStep::confirm`), the owner's key signs it, and the rail sends it to the network. It asks the server nothing and is resume-safe under its request id. A step whose result the ledger already shows signs nothing. |
 
 `Setup.asset` is the `NativeWalletAsset` that the owner confirmed for the wallet, and every setup names it. A rail
 signs a setup only for that asset: it refuses a setup whose wallet asset differs (the asset of the server's
