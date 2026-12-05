@@ -297,6 +297,64 @@ pub struct OwnerInfo {
     pub signing_payload: Vec<u8>,
     pub transaction_hash: [u8; 32],
     pub expires_at: u64,
+    /// The rail's notices of this preparation ([`Warning`]); empty for none. They refuse nothing.
+    pub warnings: Vec<Warning>,
+}
+/// A notice of a rail beside an answer that it gives: a risk that the wallet's owner or its
+/// agent can act on, as a wallet that expires soon. A warning refuses nothing and changes no
+/// answer: the rail prepares and sends the step as without it. A host passes each warning on
+/// unchanged and shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Warning {
+    /// The code of the notice: an entry of the error catalogue, as [`WALLET_EXPIRES_SOON`].
+    pub code: String,
+    /// The rail's own sentence of the notice.
+    pub message: String,
+    /// The figures of the notice, in the rail's own terms, as the time that is left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<serde_json::Value>,
+}
+/// The code of the warning that a wallet's lifetime on its network ends soon. "Soon" is the
+/// rail's own figure.
+pub const WALLET_EXPIRES_SOON: &str = "wallet_expires_soon";
+/// The journal of one owner-signed step in the host's store: the rail's own record of the step,
+/// as bytes that only the rail writes and reads. The host keeps the bytes of each step apart,
+/// under the rail and the step, and reads none of them. A journal has one writer: the host lets
+/// one pass at a time run a step ([`crate::vendor::RuntimeProvider::run_owner_step`]).
+pub trait OwnerStepJournal {
+    /// The record as the rail last saved it; `None` before the first save.
+    fn load(&self) -> Result<Option<Vec<u8>>>;
+    /// Keep `record` in place of the earlier one. An error means that the earlier record stays.
+    fn save(&mut self, record: &[u8]) -> Result<()>;
+}
+/// The state of an owner-signed step after one pass of its rail
+/// ([`crate::vendor::RuntimeProvider::run_owner_step`]).
+#[derive(Clone, Debug)]
+pub enum OwnerStepState {
+    /// The network holds the step's receipt, of either outcome: the step ended.
+    Settled(Receipt),
+    /// The step possibly left and has no receipt: it can still apply, or its end is not read.
+    /// The caller asks again.
+    Pending,
+    /// The step did not leave, and nothing of it is pending: the network did not take it in
+    /// this pass. A later pass sends it while its send cutoff allows.
+    NotSent,
+    /// The rail proved that the step never applied and can no longer apply: the step ended, and
+    /// the caller drops it.
+    Lapsed,
+    /// The step can no longer apply, and its result was not read: the network no longer takes
+    /// it, and no receipt of it answers. The rail claims no lapse and no result. The caller
+    /// ends the step with these words and keeps its record; a later pass that reads its receipt
+    /// answers [`OwnerStepState::Settled`].
+    Ended,
+}
+/// The answer of one pass of an owner-signed step: its state, and the rail's notices.
+#[derive(Clone, Debug)]
+pub struct OwnerStepPass {
+    pub state: OwnerStepState,
+    /// The rail's notices of this pass ([`Warning`]); empty for none. They refuse nothing.
+    pub warnings: Vec<Warning>,
 }
 impl OwnerPacket {
     pub fn info(&self) -> Result<OwnerInfo> {
