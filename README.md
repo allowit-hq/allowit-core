@@ -544,6 +544,17 @@ amount that it saved beside the bytes. Whether signed setup bytes set up the ass
 question: its optional `checkAsset` answers it for signed setup bytes and for a funding step that the service
 prepared, and refuses other bytes with the typed code `asset_mismatch`.
 
+`OwnerIntent` is what the owner asked for with one owner step that signs a transaction: the action
+(`OwnerIntentAction`), the signed-in owner, the wallet kind, the `ReviewedPolicy` and, as the action needs them, the
+wallet, the installation's identifier, the agent's key, the amount and the code hash of the owner's build. A host
+takes each value from its page, which holds the owner's own input and the records that it shows (the reviewed policy,
+its installation, the hash of a build), and copies none from the prepared step. Where a host takes a shown record
+from a service, the comparison holds against the step and not against that service. A workflow hands the intent to
+the rail's signing element with the step. This is the contract of a rail that makes the comparison: it compares the
+two before the wallet opens and refuses a step that differs with the typed code `owner_step_differs` and a text that
+names what differs, and it bounds what the service chooses and the owner does not review. A rail states in its own
+documents whether its element makes the comparison.
+
 The owner-review types (`OwnerReviewSnapshot`, `OwnerReview`, `OwnerReviewRow`, `PastDecision`, `OwnerAnswer` and the
 types that they use) describe what a server answers about a request that waits for its policy owner and about a
 policy's past decisions. They are types only: a client reads a snapshot with its own checks and verifies its hash.
@@ -616,7 +627,7 @@ The portable `String` has only the traits of a native contract string. Host code
 A host dependency names a tag and its minor version:
 
 ```toml
-allowit-core = { git = "https://github.com/allowit-hq/allowit-core.git", tag = "v0.20.0", version = "0.20", default-features = false, features = ["client", "transport"] }
+allowit-core = { git = "https://github.com/allowit-hq/allowit-core.git", tag = "v0.20.1", version = "0.20", default-features = false, features = ["client", "transport"] }
 ```
 
 The crate supports its minimal `no_std` host profile. The policy evaluator requires `std`
