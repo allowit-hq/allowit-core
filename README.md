@@ -89,7 +89,8 @@ CAIP-2 network id. Engine, CLI and app reach vendor behavior only through the SD
   (settled with its receipt, pending, not sent, lapsed, or ended: it can no longer apply and its
   result was not read) with the rail's `Warning`s, which refuse nothing. The caller lets one pass
   at a time run a step. An error leaves the step as the journal holds it;
-  `OWNER_TRANSACTION_EXPIRED` comes only for a step that never left, which the caller drops.
+  `OWNER_TRANSACTION_EXPIRED` comes only for a step at its send cutoff of which nothing can be
+  pending (it never left, or the network refused each send of it), which the caller drops.
   `owner_warnings` gives the rail's notices about an installed wallet, for a host to show beside
   a preparation; the default gives none. `prepare_close` prepares the step that closes a wallet of a kind
   that closes. `wallet_closed` takes the height of what the caller last knows of the wallet. It

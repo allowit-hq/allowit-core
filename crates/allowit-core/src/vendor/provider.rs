@@ -362,15 +362,18 @@ pub trait RuntimeProvider {
     ///
     /// The answer is the step's state after the pass
     /// ([`crate::vendor::runtime::OwnerStepState`]) with the rail's notices. Every rail's pass
-    /// keeps these rules. Only the step's receipt, or the rail's proof that the step never
-    /// applied and can no longer apply, ends a step that possibly left. The step is recorded as
+    /// keeps these rules. Only three answers end a step that possibly left: its receipt
+    /// (`Settled`); the rail's proof that the step never applied and can no longer apply
+    /// (`Lapsed`); or the rail's proof that the step can no longer apply, when no receipt of it
+    /// answers (`Ended`: the rail then claims no result and no lapse). The step is recorded as
     /// possibly sent before it leaves. At its send cutoff
     /// ([`crate::vendor::runtime::OwnerSignedInfo::expires_at`]) a step that possibly left is
     /// never sent again. A lookup that fails sends nothing.
     ///
     /// An error leaves the step as the journal holds it, and the caller asks again later. One
     /// error is final: [`crate::vendor::runtime::OWNER_TRANSACTION_EXPIRED`] comes only for a
-    /// step that the journal never held as possibly sent, and the caller drops that step.
+    /// step at its send cutoff of which nothing can be pending: it never left, or the network
+    /// refused each send of it and holds nothing of it. The caller drops that step.
     /// [`crate::vendor::runtime::CONTRACT_EXPIRED`] refuses this pass, as it refuses a send. A
     /// read that fails is an uncertain error. The default refuses.
     fn run_owner_step(
