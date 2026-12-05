@@ -84,9 +84,10 @@ CAIP-2 network id. Engine, CLI and app reach vendor behavior only through the SD
   step up first. While the lookup stays inconclusive it may send the same signed bytes again,
   which a rail guarantees to apply at most once; a lookup that fails sends nothing. The send
   cutoff is no proof of a lapse. `prepare_close` prepares the step that closes a wallet of a kind
-  that closes. `wallet_closed` takes the height of what the caller last knows of the wallet and
-  gives the height of the one reply that shows it absent at or after that height; a reply of an
-  earlier height decides nothing and is an error.
+  that closes. `wallet_closed` takes the height of what the caller last knows of the wallet. It
+  gives the height by which the rail dates the one read that shows the wallet absent, at or after
+  that height, and nothing for a wallet that the read shows present or whose kind never closes; a
+  read that the rail dates earlier decides nothing and is an error.
 - `TestSupport`: the testnet, fixtures and skipped features that shared looped tests use.
 - `policy_functions`: vendor evidence functions that policies may call. The default is none.
 - `paid_service`: the paid-service hook. The default is none.

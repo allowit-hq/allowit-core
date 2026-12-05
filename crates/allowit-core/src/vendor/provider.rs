@@ -473,9 +473,11 @@ pub trait RuntimeProvider {
     /// closes ([`Self::prepare_close`]) is gone from its network and takes no operation or owner
     /// step. `since` is the height of what the caller last knows of the wallet: the height of the
     /// receipt that installed it, of the caller's last read of it, or of the receipt of its close
-    /// step. `Some(height)` when one reply of the network shows the wallet absent at `height`, at
-    /// or after `since`. `None` for a wallet that one reply shows present at a height at or after
-    /// `since`, and for a wallet kind that never closes. A reply of a height before `since` is
+    /// step. `Some(height)` when one read of the network shows the wallet absent and the rail
+    /// dates that read by `height`, at or after `since`: the read is of `height`, or of a later
+    /// height for a rail that reads the height before the wallet. `None` for a wallet that one
+    /// read shows present, dated in the same way at or after `since`, and for a wallet kind that
+    /// never closes, which the rail does not read. A read that the rail dates before `since` is
     /// older than what the caller knows and decides nothing: it is an error, as a read that
     /// fails is, and the wallet stays as the caller held it. A caller that knows no height of
     /// the wallet does not ask. A wallet that closed and was created again before the read is
