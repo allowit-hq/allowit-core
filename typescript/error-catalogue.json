@@ -26,6 +26,7 @@
     {"code": "signing_cancelled", "for": "owner", "title": "Signing cancelled"},
     {"code": "wallet_wrong_account", "for": "owner", "title": "Wallet account mismatch"},
     {"code": "wallet_signed_other_transaction", "for": "owner", "title": "Signed transaction mismatch"},
+    {"code": "owner_step_differs", "for": "owner", "title": "Owner step mismatch"},
     {"code": "owner_wrong_network", "for": "owner", "title": "Owner network mismatch"},
     {"code": "owner_account_unfunded", "for": "owner", "title": "Owner account unfunded"},
     {"code": "owner_balance_low", "for": "owner", "title": "Owner balance low"},
@@ -86,6 +87,7 @@
     {"code": "owner_transaction_expired", "for": "owner", "title": "Owner transaction expired"},
     {"code": "owner_transaction_unconfirmed", "for": "owner", "title": "Owner transaction unconfirmed"},
     {"code": "owner_transaction_pending", "for": "owner", "title": "Owner transaction pending"},
+    {"code": "owner_transaction_ended", "for": "owner", "title": "Owner transaction ended without a result"},
     {"code": "owner_transactions_unresolved", "for": "owner", "title": "Owner transactions unresolved"},
     {"code": "owner_transaction_settled", "for": "owner", "title": "Owner transaction recorded"},
     {"code": "owner_transaction_failed", "for": "owner", "title": "Owner transaction failed"},
@@ -119,6 +121,7 @@
     {"code": "update_unrecorded", "for": "owner", "title": "Update unrecorded"},
     {"code": "nothing_to_return", "for": "owner", "title": "Nothing to return"},
     {"code": "wallet_closed", "for": "owner", "title": "Wallet closed"},
+    {"code": "wallet_expires_soon", "for": "owner", "title": "Wallet expires soon"},
     {"code": "contract_expired", "for": "owner", "title": "Contract expired", "cause": "A wallet's contract or its code passed its lifetime on the network. For a wallet that is not created yet, it is the code that the wallet would run.", "next": "Restore what lapsed on its network with the network's own tools, outside Allowit. A lapsed wallet keeps its funds meanwhile. Restoring clears this refusal only, not an owner step's own time limit.", "agent": "Tell the wallet's owner. Only the owner restores what lapsed, on its network and outside Allowit."},
     {"code": "policy_build_identity_changed", "for": "owner", "title": "Policy build identity mismatch"},
 

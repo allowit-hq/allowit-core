@@ -1,4 +1,4 @@
-import type { PolicyValue, PolicyValues, CanonicalFunctionName, OwnerReviewCause, PastDecision, OwnerChain, TransactionRecord, WalletAsset, ReviewedPolicy, SignedKeypairSetup } from '@allowit/core';
+import type { PolicyValue, PolicyValues, CanonicalFunctionName, OwnerReviewCause, PastDecision, OwnerChain, TransactionRecord, WalletAsset, ReviewedPolicy, SignedKeypairSetup, OwnerIntent, OwnerIntentAction } from '@allowit/core';
 import type { Quantity, Settlement, LimitReport, PaidService, PaymentChallenge, PaymentProof, WalletKindInfo } from '@allowit/core';
 import type { PaymentLimit, WalletLimits, OperationReports } from '@allowit/core';
 import type { CreditBalance, CreditCallPrice, CreditCharge, CreditEntries, CreditFee, CreditPrices, PolicyCredits } from '@allowit/core';
@@ -181,3 +181,15 @@ const listed: readonly ErrorCode[] = [...errorCatalogue.causes, ...errorCatalogu
 const always: string = errorCatalogue.entries[0]!.cause;
 const helpPath: string = errorHelpPath(knownCode);
 void [knownCode, unknownCode, reader, firstTitle, entryCause, step, listed, always, helpPath];
+// An owner intent names the action, the owner, the wallet kind and the reviewed policy. A stop of an installed
+// wallet returns its funds; the creation of a wallet names no wallet.
+const stopIntent: OwnerIntent = { action: 'return', owner: 'o', walletKind: 'native', reviewed, wallet: 'w', agent: 'a' };
+const pauseIntent: OwnerIntent = { action: 'pause', owner: 'o', walletKind: 'standard', reviewed, wallet: 'w', installation: 'i' };
+const creation: OwnerIntent = { action: 'create_wallet', owner: 'o', walletKind: 'custom', reviewed, agent: 'a', amount: '5', codeHash: 'c'.repeat(64) };
+const intentActions: readonly OwnerIntentAction[] = ['create_wallet', 'extend', 'fund', 'update_params', 'pause', 'resume', 'return', 'close'];
+// @ts-expect-error An intent names the policy that the owner reviewed.
+const unreviewed: OwnerIntent = { action: 'pause', owner: 'o', walletKind: 'native', wallet: 'w' };
+// @ts-expect-error A message approval is no transaction step: it has no intent action.
+const approval: OwnerIntentAction = 'approve_policy';
+const differs: ErrorCode = 'owner_step_differs';
+void [stopIntent, pauseIntent, creation, intentActions, unreviewed, approval, differs];
