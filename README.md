@@ -84,7 +84,10 @@ CAIP-2 network id. Engine, CLI and app reach vendor behavior only through the SD
   step up first. While the lookup stays inconclusive it may send the same signed bytes again,
   which a rail guarantees to apply at most once; a lookup that fails sends nothing. The send
   cutoff is no proof of a lapse. `prepare_close` prepares the step that closes a wallet of a kind
-  that closes, and `wallet_closed` says whether it is closed.
+  that closes. `wallet_closed` takes the height of what the caller last knows of the wallet. It
+  gives the height of the one reply that shows the wallet absent, at or after that height, and
+  nothing for a wallet that the reply shows present or whose kind never closes; a reply of an
+  earlier height decides nothing and is an uncertain error.
 - `TestSupport`: the testnet, fixtures and skipped features that shared looped tests use.
 - `policy_functions`: vendor evidence functions that policies may call. The default is none.
 - `paid_service`: the paid-service hook. The default is none.
@@ -232,6 +235,15 @@ a call declares the matching `Feature` skipped.
 | `verify` | `Verify` | A `Verification`: each `Comparison` of the owner's document with the ledger, and the `StateReadback` with the installed revision, params and `Counters`. |
 | `paired_export` | `PairedExport` | A `PairedExport`: the `HostPlacement` that the server evaluates and the `NativePlacement` that the wallet enforces. |
 | `native_wallet_asset` | none | The `NativeWalletAsset` (code and issuer) of a new Native wallet on the network, read and refused as `setup` reads and refuses it, before the setup asks for any signature. A rail with Native wallets implements it. |
+| `wallet_step` | none | One owner step on an installed wallet without the server (`WalletStep`: pause, resume, a return of funds or the close of the wallet): the rail builds it from the owner's document and RPC endpoint, asks the owner's confirmation of each transaction in the rail's own words (`WalletStep::confirm`), the owner's key signs it, and the rail sends it to the network. It asks the server nothing and is resume-safe under its request id. A step whose result the ledger already shows signs nothing. |
+
+`Setup.asset` is the `NativeWalletAsset` that the owner confirmed for the wallet, and every setup names it. A rail
+signs a setup only for that asset: it refuses a setup whose wallet asset differs (the asset of the server's
+template, or of the transaction that an earlier run of the same request signed) before it signs or sends a
+transaction. `Setup::check_asset` refuses a `SetupAsset` that differs with the typed code `asset_mismatch`; a rail
+maps its own asset to `NativeWalletAsset` and calls it. `Setup.amount` is what the setup makes available for the
+agent's payments in that asset; whether the rail moves it into the wallet or approves it as an allowance is the
+rail's to state.
 
 `Verification.matches` is true only when every comparison matches. `PairedExport::of` keeps evidence
 functions in the host placement for every wallet kind. A `native` or `simple` wallet enforces no rule
@@ -535,6 +547,17 @@ amount that it saved beside the bytes. Whether signed setup bytes set up the ass
 question: its optional `checkAsset` answers it for signed setup bytes and for a funding step that the service
 prepared, and refuses other bytes with the typed code `asset_mismatch`.
 
+`OwnerIntent` is what the owner asked for with one owner step that signs a transaction: the action
+(`OwnerIntentAction`), the signed-in owner, the wallet kind, the `ReviewedPolicy` and, as the action needs them, the
+wallet, the installation's identifier, the agent's key, the amount and the code hash of the owner's build. A host
+takes each value from its page, which holds the owner's own input and the records that it shows (the reviewed policy,
+its installation, the hash of a build), and copies none from the prepared step. Where a host takes a shown record
+from a service, the comparison holds against the step and not against that service. A workflow hands the intent to
+the rail's signing element with the step. This is the contract of a rail that makes the comparison: it compares the
+two before the wallet opens and refuses a step that differs with the typed code `owner_step_differs` and a text that
+names what differs, and it bounds what the service chooses and the owner does not review. A rail states in its own
+documents whether its element makes the comparison.
+
 The owner-review types (`OwnerReviewSnapshot`, `OwnerReview`, `OwnerReviewRow`, `PastDecision`, `OwnerAnswer` and the
 types that they use) describe what a server answers about a request that waits for its policy owner and about a
 policy's past decisions. They are types only: a client reads a snapshot with its own checks and verifies its hash.
@@ -607,7 +630,7 @@ The portable `String` has only the traits of a native contract string. Host code
 A host dependency names a tag and its minor version:
 
 ```toml
-allowit-core = { git = "https://github.com/allowit-hq/allowit-core.git", tag = "v0.19.1", version = "0.19", default-features = false, features = ["client", "transport"] }
+allowit-core = { git = "https://github.com/allowit-hq/allowit-core.git", tag = "v0.21.0", version = "0.21", default-features = false, features = ["client", "transport"] }
 ```
 
 The crate supports its minimal `no_std` host profile. The policy evaluator requires `std`

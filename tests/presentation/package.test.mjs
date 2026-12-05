@@ -54,7 +54,7 @@ test('the packed public entry points have usable types and contain no guest sour
     assert.equal(actual.source, source);
     assert.equal(actual.hash, createHash('sha256').update(source).digest('hex'));
     assert.equal(actual.names.length, 9);
-    await writeFile(join(scratch, 'errors.mjs'), `import { errorCatalogue, errorCatalogueSource, errorEntry, errorHelpPath } from '@allowit/core';\nconsole.log(JSON.stringify({ codes: errorCatalogue.entries.map(entry => entry.code), source: errorCatalogueSource, denied: errorEntry('policy_denied'), path: errorHelpPath('policy_denied'), frozen: Object.isFrozen(errorCatalogue.entries[0]) }));\n`);
+    await writeFile(join(scratch, 'errors.mjs'), `import { errorCatalogue, errorCatalogueSource, errorEntry, errorHelpPath } from '@allowit/core';\nconsole.log(JSON.stringify({ codes: errorCatalogue.entries.map(entry => entry.code), source: errorCatalogueSource, denied: errorEntry('policy_denied'), path: errorHelpPath('policy_denied'), differs: errorEntry('owner_step_differs'), differsPath: errorHelpPath('owner_step_differs'), frozen: Object.isFrozen(errorCatalogue.entries[0]) }));\n`);
     const errors = JSON.parse(run(process.execPath, [join(scratch, 'errors.mjs')], { cwd: scratch }));
     // The package holds the catalogue as the Rust crate does; its source file stays in the repository.
     const { catalogueText, checkErrorCatalogueSource } = await import('../../scripts/error-catalogue.mjs');
@@ -65,6 +65,9 @@ test('the packed public entry points have usable types and contain no guest sour
     assert.equal(new Set(errors.codes).size, errors.codes.length);
     assert.equal(errors.denied.for, 'agent');
     assert.equal(errors.path, '/help/policy_denied');
+    // A rail refuses a step that is not the owner's request with this code: a host finds its entry for the owner.
+    assert.deepEqual([errors.differs.code, errors.differs.for, errors.differs.title, errors.differsPath],
+      ['owner_step_differs', 'owner', 'Owner step mismatch', '/help/owner_step_differs']);
     assert.equal(errors.frozen, true);
     const { canonicalFunctionRegistry } = await import('../../typescript/core.js');
     assert(Object.isFrozen(canonicalFunctionRegistry));

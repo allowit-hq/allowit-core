@@ -436,6 +436,14 @@ impl TestSupport {
     }
 }
 
+/// The test method of a replay ([`Fixtures::chain`]) that signs an owner step as the owner of
+/// the replay's wallet: `call(REPLAY_SIGN_OWNER_STEP, {"payload": P})`, with the unsigned
+/// payload `P` of the step ([`OwnerStep::payload`]), answers `{"payload": S}` with the signed
+/// payload `S`. Only a rail forms a signed step, so a shared test that prepares, signs and
+/// sends an owner step without a network asks the replay for the signed one. No network has
+/// this method, and no code outside a test calls it.
+pub const REPLAY_SIGN_OWNER_STEP: &str = "allowitReplay_signOwnerStep";
+
 /// Rail values for shared tests. Shared tests never assert a vendor literal.
 pub struct Fixtures {
     pub account: String,
@@ -448,7 +456,10 @@ pub struct Fixtures {
     pub public_profile: Vec<u8>,
     /// A backend owner-generation reply.
     pub owner_generation: Value,
-    /// Deterministic in-process replay for offline execution, status and owner tests.
+    /// Deterministic in-process replay for offline execution, status and owner tests. A replay
+    /// for owner tests holds the wallet of [`Self::public_profile`] and applies the owner steps
+    /// that a test sends, so a later read shows their result; it also answers
+    /// [`REPLAY_SIGN_OWNER_STEP`].
     pub chain: Option<Arc<dyn Transport>>,
     /// Live testnet settings for ignored tests.
     pub live: Option<LiveConfig>,

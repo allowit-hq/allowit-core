@@ -469,12 +469,25 @@ pub trait RuntimeProvider {
             "This rail does not prove that an owner step lapsed",
         ))
     }
-    /// Whether the wallet of `i` is closed: a wallet of a kind that closes
-    /// ([`Self::prepare_close`]) is gone from its network and takes no operation or owner step.
-    /// `false` for a wallet that is there and for a wallet kind that never closes. A read that
-    /// fails is an error. The default refuses.
-    fn wallet_closed(&self, i: &crate::vendor::runtime::Installation) -> Result<bool> {
-        let _ = i;
+    /// The height at which one read shows the wallet of `i` closed: a wallet of a kind that
+    /// closes ([`Self::prepare_close`]) is gone from its network and takes no operation or owner
+    /// step. `since` is the height of what the caller last knows of the wallet: the height of the
+    /// receipt that installed it, of the caller's last read of it, or of the receipt of its close
+    /// step. `Some(height)` when one reply of the network shows the wallet absent at `height`, at
+    /// or after `since`: `height` is the height of that reply itself. `None` for a wallet that
+    /// one reply shows present at a height at or after `since`, and for a wallet kind that never
+    /// closes, which the rail does not read. A reply of a height before `since` is older than
+    /// what the caller knows and decides nothing. That reply, a read that fails and a reply whose
+    /// height the rail cannot establish are uncertain errors (`Error::uncertain`, or the code of
+    /// an endpoint that gave no answer): never closed and never present, and the wallet stays as
+    /// the caller held it. A caller that knows no height of the wallet does not ask. A wallet that
+    /// closed and was created again before the read is present. The default refuses.
+    fn wallet_closed(
+        &self,
+        i: &crate::vendor::runtime::Installation,
+        since: u64,
+    ) -> Result<Option<u64>> {
+        let _ = (i, since);
         Err(Error::unsupported(
             "This rail does not say whether a wallet is closed",
         ))
@@ -522,6 +535,10 @@ pub trait OwnerProvider {
         document: &[u8],
         id: &str,
     ) -> super::error::Result<Box<serde_json::value::RawValue>>;
+    /// Sets up the agent's own wallet. The rail signs only for the asset that the owner
+    /// confirmed in [`Setup::asset`](super::owner::Setup::asset): it refuses a setup whose
+    /// wallet asset differs before it signs or sends a transaction. `Setup::check_asset` holds
+    /// that rule.
     fn setup(
         &self,
         cx: &super::owner::Context<'_>,
@@ -611,6 +628,25 @@ pub trait OwnerProvider {
         let _ = cx;
         Err(Error::unsupported(
             "This rail does not read the asset of a new Native wallet",
+        ))
+    }
+    /// Run one owner step on an installed wallet without the server: pause, resume, a return of
+    /// funds or the close of the wallet. The rail builds the step from the owner's document and
+    /// the RPC endpoint of `cx`, asks the owner's confirmation of each transaction
+    /// ([`super::owner::WalletStep::confirm`]), the signer of `cx` signs it, and the rail sends
+    /// it to the network and reads its receipt there. It asks the server of `cx` nothing, before
+    /// or after. The step is resume-safe under its request ID: the rail keeps the signed step in
+    /// the caller's store before it sends it, and the same request ID sends the same bytes
+    /// again. A step whose result the ledger already shows signs and sends nothing. The default
+    /// refuses.
+    fn wallet_step(
+        &self,
+        cx: &super::owner::Context<'_>,
+        r: super::owner::WalletStep<'_>,
+    ) -> super::error::Result<serde_json::Value> {
+        let _ = (cx, r);
+        Err(Error::unsupported(
+            "This rail takes no owner step without its server",
         ))
     }
 }
@@ -1019,6 +1055,25 @@ mod defaults {
             signer: &Key,
             clock: &|| Ok(1),
         };
+        // A rail without owner steps of its own refuses each one. It opens no store and signs
+        // nothing.
+        use crate::vendor::owner::{WalletStep, WalletStepAction};
+        for action in [
+            WalletStepAction::Pause,
+            WalletStepAction::Resume,
+            WalletStepAction::Withdraw { amount: None },
+            WalletStepAction::Withdraw { amount: Some("1") },
+            WalletStepAction::Close,
+        ] {
+            let step = WalletStep {
+                document: b"{}",
+                action,
+                request_id: "step-0001",
+                fee_limit: "100",
+                confirm: &|_| unreachable!("the default asks the owner nothing"),
+            };
+            assert_eq!(refused(Owner.wallet_step(&cx, step)), 3);
+        }
         assert_eq!(refused(Owner.native_wallet_asset(&cx)), 3);
         // A rail that states no question of its own keeps the host's.
         use crate::vendor::owner::Question;
@@ -1070,7 +1125,7 @@ mod defaults {
         assert_eq!(refused(Bare.broadcast_owner(&step, None, 1)), 3);
         assert_eq!(refused(Bare.owner_status(&step)), 3);
         assert_eq!(refused(Bare.owner_step_lapsed(&step, 1)), 3);
-        assert_eq!(refused(Bare.wallet_closed(&installation())), 3);
+        assert_eq!(refused(Bare.wallet_closed(&installation(), 1)), 3);
         assert_eq!(refused(Bare.prepare_close(&installation(), 100, 1)), 3);
         assert_eq!(refused(step.info()), 3);
     }
