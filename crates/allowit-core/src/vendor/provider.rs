@@ -469,12 +469,25 @@ pub trait RuntimeProvider {
             "This rail does not prove that an owner step lapsed",
         ))
     }
-    /// Whether the wallet of `i` is closed: a wallet of a kind that closes
-    /// ([`Self::prepare_close`]) is gone from its network and takes no operation or owner step.
-    /// `false` for a wallet that is there and for a wallet kind that never closes. A read that
-    /// fails is an error. The default refuses.
-    fn wallet_closed(&self, i: &crate::vendor::runtime::Installation) -> Result<bool> {
-        let _ = i;
+    /// The height at which one read shows the wallet of `i` closed: a wallet of a kind that
+    /// closes ([`Self::prepare_close`]) is gone from its network and takes no operation or owner
+    /// step. `since` is the height of what the caller last knows of the wallet: the height of the
+    /// receipt that installed it, of the caller's last read of it, or of the receipt of its close
+    /// step. `Some(height)` when one reply of the network shows the wallet absent at `height`, at
+    /// or after `since`: `height` is the height of that reply itself. `None` for a wallet that
+    /// one reply shows present at a height at or after `since`, and for a wallet kind that never
+    /// closes, which the rail does not read. A reply of a height before `since` is older than
+    /// what the caller knows and decides nothing. That reply, a read that fails and a reply whose
+    /// height the rail cannot establish are uncertain errors (`Error::uncertain`, or the code of
+    /// an endpoint that gave no answer): never closed and never present, and the wallet stays as
+    /// the caller held it. A caller that knows no height of the wallet does not ask. A wallet that
+    /// closed and was created again before the read is present. The default refuses.
+    fn wallet_closed(
+        &self,
+        i: &crate::vendor::runtime::Installation,
+        since: u64,
+    ) -> Result<Option<u64>> {
+        let _ = (i, since);
         Err(Error::unsupported(
             "This rail does not say whether a wallet is closed",
         ))
@@ -1095,7 +1108,7 @@ mod defaults {
         assert_eq!(refused(Bare.broadcast_owner(&step, None, 1)), 3);
         assert_eq!(refused(Bare.owner_status(&step)), 3);
         assert_eq!(refused(Bare.owner_step_lapsed(&step, 1)), 3);
-        assert_eq!(refused(Bare.wallet_closed(&installation())), 3);
+        assert_eq!(refused(Bare.wallet_closed(&installation(), 1)), 3);
         assert_eq!(refused(Bare.prepare_close(&installation(), 100, 1)), 3);
         assert_eq!(refused(step.info()), 3);
     }
