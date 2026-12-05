@@ -26,6 +26,7 @@
     {"code": "signing_cancelled", "for": "owner", "title": "Signing cancelled"},
     {"code": "wallet_wrong_account", "for": "owner", "title": "Wallet account mismatch"},
     {"code": "wallet_signed_other_transaction", "for": "owner", "title": "Signed transaction mismatch"},
+    {"code": "owner_step_differs", "for": "owner", "title": "Owner step mismatch"},
     {"code": "owner_wrong_network", "for": "owner", "title": "Owner network mismatch"},
     {"code": "owner_account_unfunded", "for": "owner", "title": "Owner account unfunded"},
     {"code": "owner_balance_low", "for": "owner", "title": "Owner balance low"},
