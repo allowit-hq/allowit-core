@@ -153,16 +153,6 @@ pub trait RuntimeProvider {
         let _ = p;
         Ok(false)
     }
-    /// Whether the owner transaction with hash `hash` lapsed: it never applied and can no longer
-    /// apply. The server prepared it at height `since`, valid until `expires_at` (Unix seconds).
-    /// The server drops a sent owner step only on this proof or on its receipt. `false` means
-    /// not proven, and the step stays pending. A rail without such a proof keeps this default.
-    /// [`Self::owner_step_lapsed`] takes the signed step itself, for a rail whose step identity
-    /// is not a 32-byte hash.
-    fn owner_lapsed(&self, hash: &[u8; 32], expires_at: u64, since: u64) -> Result<bool> {
-        let _ = (hash, expires_at, since);
-        Ok(false)
-    }
     /// What the operation `p` adds to its wallet's figures when it executes, as the wallet
     /// counts it. A server keeps the figures that a wallet does not keep itself, and adds this
     /// once the operation's receipt confirms it. `None` for a rail without such a count.
@@ -351,17 +341,53 @@ pub trait RuntimeProvider {
         p: &crate::vendor::runtime::OwnerPacket,
         signed_payload: &[u8],
     ) -> Result<crate::vendor::runtime::OwnerSigned>;
-    /// The send-and-wait loop of a rail, of the contract before the caller's own owner steps. It
-    /// takes no installation and reads no wallet: a caller sends an owner step with
-    /// [`Self::validate_owner_signed`] and [`Self::broadcast_owner`] and does not call this
-    /// method. It leaves the trait with the other superseded methods.
-    fn submit_owner<'a>(
+    /// The rail's notices about the installed wallet of `i` now
+    /// ([`crate::vendor::runtime::Warning`]): none for a wallet with no risk that the rail
+    /// reads. A notice refuses nothing. A read that fails is an error, and the host then shows
+    /// no notice; it holds no step back for it. A rail with no notices keeps this default.
+    fn owner_warnings(
         &self,
+        i: &crate::vendor::runtime::Installation,
+    ) -> Result<Vec<crate::vendor::runtime::Warning>> {
+        let _ = i;
+        Ok(Vec::new())
+    }
+    /// One pass of the owner-signed step `p`. In a pass the rail looks the step up, checks it,
+    /// sends it, and writes each transition of its own record of the step through `journal`
+    /// ([`crate::vendor::runtime::OwnerStepJournal`]). The rail owns the order of a pass, the
+    /// record and the proof of a lapse; the caller owns the store behind `journal` and lets one
+    /// pass at a time run a step. `on` is the installation that the step acts on, as for
+    /// [`Self::validate_owner_signed`], and the record binds the step to it. `now` is the
+    /// caller's clock in Unix seconds.
+    ///
+    /// The answer is the step's state after the pass
+    /// ([`crate::vendor::runtime::OwnerStepState`]) with the rail's notices. Every rail's pass
+    /// keeps these rules. Only three answers end a step that possibly left: its receipt
+    /// (`Settled`); the rail's proof that the step never applied and can no longer apply
+    /// (`Lapsed`); or the rail's proof that the step can no longer apply, when no receipt of it
+    /// answers (`Ended`: the rail then claims no result and no lapse). The step is recorded as
+    /// possibly sent before it leaves. At its send cutoff
+    /// ([`crate::vendor::runtime::OwnerSignedInfo::expires_at`]) a step that possibly left is
+    /// never sent again. A lookup that fails sends nothing.
+    ///
+    /// An error leaves the step as the journal holds it, and the caller asks again later. One
+    /// error is final: [`crate::vendor::runtime::OWNER_TRANSACTION_EXPIRED`] comes only for a
+    /// step at its send cutoff of which nothing can be pending: it never left, or the network
+    /// refused each send of it and holds nothing of it. The caller drops that step.
+    /// [`crate::vendor::runtime::CONTRACT_EXPIRED`] refuses this pass, as it refuses a send. A
+    /// read that fails is an uncertain error. The default refuses.
+    fn run_owner_step(
+        &self,
+        journal: &mut dyn crate::vendor::runtime::OwnerStepJournal,
         p: &crate::vendor::runtime::OwnerSigned,
-        retain: Retain<'a, crate::vendor::runtime::OwnerSigned>,
-        poll: crate::vendor::runtime::Poll,
+        on: Option<&crate::vendor::runtime::Installation>,
         now: u64,
-    ) -> Result<crate::vendor::runtime::Receipt>;
+    ) -> Result<crate::vendor::runtime::OwnerStepPass> {
+        let _ = (journal, p, on, now);
+        Err(Error::unsupported(
+            "This rail does not run an owner step through a journal",
+        ))
+    }
     fn observe_owner(
         &self,
         p: &crate::vendor::runtime::OwnerSigned,
@@ -469,12 +495,25 @@ pub trait RuntimeProvider {
             "This rail does not prove that an owner step lapsed",
         ))
     }
-    /// Whether the wallet of `i` is closed: a wallet of a kind that closes
-    /// ([`Self::prepare_close`]) is gone from its network and takes no operation or owner step.
-    /// `false` for a wallet that is there and for a wallet kind that never closes. A read that
-    /// fails is an error. The default refuses.
-    fn wallet_closed(&self, i: &crate::vendor::runtime::Installation) -> Result<bool> {
-        let _ = i;
+    /// The height at which one read shows the wallet of `i` closed: a wallet of a kind that
+    /// closes ([`Self::prepare_close`]) is gone from its network and takes no operation or owner
+    /// step. `since` is the height of what the caller last knows of the wallet: the height of the
+    /// receipt that installed it, of the caller's last read of it, or of the receipt of its close
+    /// step. `Some(height)` when one reply of the network shows the wallet absent at `height`, at
+    /// or after `since`: `height` is the height of that reply itself. `None` for a wallet that
+    /// one reply shows present at a height at or after `since`, and for a wallet kind that never
+    /// closes, which the rail does not read. A reply of a height before `since` is older than
+    /// what the caller knows and decides nothing. That reply, a read that fails and a reply whose
+    /// height the rail cannot establish are uncertain errors (`Error::uncertain`, or the code of
+    /// an endpoint that gave no answer): never closed and never present, and the wallet stays as
+    /// the caller held it. A caller that knows no height of the wallet does not ask. A wallet that
+    /// closed and was created again before the read is present. The default refuses.
+    fn wallet_closed(
+        &self,
+        i: &crate::vendor::runtime::Installation,
+        since: u64,
+    ) -> Result<Option<u64>> {
+        let _ = (i, since);
         Err(Error::unsupported(
             "This rail does not say whether a wallet is closed",
         ))
@@ -522,6 +561,10 @@ pub trait OwnerProvider {
         document: &[u8],
         id: &str,
     ) -> super::error::Result<Box<serde_json::value::RawValue>>;
+    /// Sets up the agent's own wallet. The rail signs only for the asset that the owner
+    /// confirmed in [`Setup::asset`](super::owner::Setup::asset): it refuses a setup whose
+    /// wallet asset differs before it signs or sends a transaction. `Setup::check_asset` holds
+    /// that rule.
     fn setup(
         &self,
         cx: &super::owner::Context<'_>,
@@ -603,6 +646,25 @@ pub trait OwnerProvider {
         let _ = cx;
         Err(Error::unsupported(
             "This rail does not read the asset of a new Native wallet",
+        ))
+    }
+    /// Run one owner step on an installed wallet without the server: pause, resume, a return of
+    /// funds or the close of the wallet. The rail builds the step from the owner's document and
+    /// the RPC endpoint of `cx`, asks the owner's confirmation of each transaction
+    /// ([`super::owner::WalletStep::confirm`]), the signer of `cx` signs it, and the rail sends
+    /// it to the network and reads its receipt there. It asks the server of `cx` nothing, before
+    /// or after. The step is resume-safe under its request ID: the rail keeps the signed step in
+    /// the caller's store before it sends it, and the same request ID sends the same bytes
+    /// again. A step whose result the ledger already shows signs and sends nothing. The default
+    /// refuses.
+    fn wallet_step(
+        &self,
+        cx: &super::owner::Context<'_>,
+        r: super::owner::WalletStep<'_>,
+    ) -> super::error::Result<serde_json::Value> {
+        let _ = (cx, r);
+        Err(Error::unsupported(
+            "This rail takes no owner step without its server",
         ))
     }
 }
@@ -785,15 +847,6 @@ mod defaults {
             p: &crate::vendor::runtime::OwnerPacket,
             signed_payload: &[u8],
         ) -> Result<crate::vendor::runtime::OwnerSigned> {
-            unimplemented!()
-        }
-        fn submit_owner<'a>(
-            &self,
-            p: &crate::vendor::runtime::OwnerSigned,
-            retain: super::Retain<'a, crate::vendor::runtime::OwnerSigned>,
-            poll: crate::vendor::runtime::Poll,
-            now: u64,
-        ) -> Result<crate::vendor::runtime::Receipt> {
             unimplemented!()
         }
         fn observe_owner(
@@ -1011,6 +1064,25 @@ mod defaults {
             signer: &Key,
             clock: &|| Ok(1),
         };
+        // A rail without owner steps of its own refuses each one. It opens no store and signs
+        // nothing.
+        use crate::vendor::owner::{WalletStep, WalletStepAction};
+        for action in [
+            WalletStepAction::Pause,
+            WalletStepAction::Resume,
+            WalletStepAction::Withdraw { amount: None },
+            WalletStepAction::Withdraw { amount: Some("1") },
+            WalletStepAction::Close,
+        ] {
+            let step = WalletStep {
+                document: b"{}",
+                action,
+                request_id: "step-0001",
+                fee_limit: "100",
+                confirm: &|_| unreachable!("the default asks the owner nothing"),
+            };
+            assert_eq!(refused(Owner.wallet_step(&cx, step)), 3);
+        }
         assert_eq!(refused(Owner.native_wallet_asset(&cx)), 3);
     }
     /// A rail that does not read a receipt or bound an operation's expense is refused, never
@@ -1053,7 +1125,21 @@ mod defaults {
         assert_eq!(refused(Bare.broadcast_owner(&step, None, 1)), 3);
         assert_eq!(refused(Bare.owner_status(&step)), 3);
         assert_eq!(refused(Bare.owner_step_lapsed(&step, 1)), 3);
-        assert_eq!(refused(Bare.wallet_closed(&installation())), 3);
+        // The pass is refused before the journal is read or written.
+        struct Untouched;
+        impl crate::vendor::runtime::OwnerStepJournal for Untouched {
+            fn load(&self) -> Result<Option<Vec<u8>>> {
+                panic!("the default reads no journal")
+            }
+            fn save(&mut self, _: &[u8]) -> Result<()> {
+                panic!("the default writes no journal")
+            }
+        }
+        assert_eq!(
+            refused(Bare.run_owner_step(&mut Untouched, &step, None, 1)),
+            3
+        );
+        assert_eq!(refused(Bare.wallet_closed(&installation(), 1)), 3);
         assert_eq!(refused(Bare.prepare_close(&installation(), 100, 1)), 3);
         assert_eq!(refused(step.info()), 3);
     }

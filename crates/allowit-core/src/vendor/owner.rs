@@ -37,25 +37,86 @@ pub struct Activate<'a> {
     pub server: Option<&'a str>,
     pub request_id: &'a str,
 }
-/// The setup of an agent's own wallet account: one owner transaction creates, funds and secures it.
+/// The setup of an agent's own wallet: one owner transaction sets it up for one agent and one
+/// server, in the asset that the owner confirmed.
 pub struct Setup<'a> {
     pub agent: &'a str,
     pub server: &'a str,
     pub request_id: &'a str,
     pub fee_per_operation: &'a str,
-    /// The amount that the setup moves into the wallet for the agent's payments, as decimal text
-    /// in the installed asset. The owner's account pays it, with every reserve of the new
-    /// account, in the same transaction. `None` funds the reserve and the fee float only.
+    /// The amount that the setup makes available for the agent's payments, as decimal text in
+    /// the asset of `asset`. What the rail signs for it is the rail's: one rail moves the amount
+    /// from the owner's account into the wallet in the setup transaction, another approves it as
+    /// the wallet's allowance and moves nothing. `None` makes nothing available yet.
     pub amount: Option<&'a str>,
+    /// The asset that the owner confirmed for the wallet. Every setup names it: a wallet is set
+    /// up in one asset, and a setup without it would sign for an asset that only the server
+    /// chose. The rail compares it with the asset that this setup signs for: the asset of the
+    /// server's template, or the asset of the transaction that an earlier run of the same
+    /// request signed. It refuses a difference before it signs or sends a transaction.
+    pub asset: &'a NativeWalletAsset,
 }
-/// The asset of a new Native wallet, as the server's wallet template of its network states it:
-/// the asset's code and, for an issued asset, its issuer.
+/// The asset of a Native wallet: the asset's code and, for an issued asset, its issuer. The
+/// server's wallet template of a network states the asset of a new wallet, and an owner confirms
+/// one in [`Setup::asset`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NativeWalletAsset {
     /// The asset's code, or the code of the network's own asset.
     pub symbol: String,
     /// The issuer of an issued asset; `None` for the network's own asset.
     pub issuer: Option<String>,
+}
+/// The asset that a setup would sign for, and where the rail found it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetupAsset<'a> {
+    /// The asset of the server's wallet template: a new setup would sign for it.
+    Template(&'a NativeWalletAsset),
+    /// The asset of the setup transaction that an earlier run of the same request signed: a
+    /// resume would send or settle that transaction.
+    Signed(&'a NativeWalletAsset),
+}
+impl NativeWalletAsset {
+    /// The asset in a message: its code, and the issuer of an issued asset in full, so that two
+    /// assets of one code read differently.
+    fn label(&self) -> String {
+        match &self.issuer {
+            Some(issuer) => format!("{} of issuer {issuer}", self.symbol),
+            None => self.symbol.clone(),
+        }
+    }
+}
+impl Setup<'_> {
+    /// Refuses, with the code `asset_mismatch`, a setup whose asset differs from the asset that
+    /// the owner confirmed. `found` is the asset that the rail would sign or resume for. A rail
+    /// calls this before it signs or sends a transaction of the setup, so the refusal states
+    /// that this run signed and sent none.
+    pub fn check_asset(&self, found: SetupAsset<'_>) -> Result<()> {
+        let confirmed = self.asset;
+        let (asset, lead, next) = match found {
+            SetupAsset::Template(asset) => (
+                asset,
+                "The server's wallet template names",
+                "to set the wallet up in it",
+            ),
+            SetupAsset::Signed(asset) => (
+                asset,
+                "This request ID holds a signed setup in",
+                "to resume that setup, or use a new request ID",
+            ),
+        };
+        if asset == confirmed {
+            return Ok(());
+        }
+        Err(crate::client::error::Error::coded(
+            "asset_mismatch",
+            format!(
+                "{lead} {}; the owner confirmed {}. This run signed no transaction and sent none. Confirm {} {next}.",
+                asset.label(),
+                confirmed.label(),
+                asset.label(),
+            ),
+        ))
+    }
 }
 /// Typed edits of a draft's params through the backend's owner route. The backend checks each
 /// value against the param's type and range and refuses an invalid value.
@@ -78,6 +139,39 @@ pub struct UpdateParams<'a> {
     /// The configuration revision that the owner reviewed, when the owner names one.
     pub expected_revision: Option<u64>,
     pub fee_limit: &'a str,
+}
+/// One owner action on an installed wallet, for [`WalletStep`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WalletStepAction<'a> {
+    /// End the agent's payments. The wallet keeps what it holds, and its owner can resume it.
+    Pause,
+    /// Let the agent pay again.
+    Resume,
+    /// Return funds to the owner: `amount` of the installed asset, as decimal text, or every
+    /// spendable amount of the wallet when `None`. The wallet stays.
+    Withdraw { amount: Option<&'a str> },
+    /// Close a wallet of a kind that closes: it returns what it holds to its owner and leaves
+    /// its network.
+    Close,
+}
+/// One owner step on an installed wallet that needs no server: the rail builds the step from
+/// the owner's document and the owner's RPC endpoint, the owner's key signs it, and the rail
+/// sends it to the network. Nothing of it asks the server of [`Context`], so the owner can end
+/// the agent's payments and take the funds back while that server does not answer.
+pub struct WalletStep<'a> {
+    /// The owner's deployment, funding or update document of the installed policy.
+    pub document: &'a [u8],
+    pub action: WalletStepAction<'a>,
+    pub request_id: &'a str,
+    pub fee_limit: &'a str,
+    /// The owner's confirmation of one transaction, before the owner's key signs it. The rail
+    /// calls it once for each transaction that the step signs, with what that transaction does
+    /// in the rail's own words: the network, the wallet, the action, and every key that gains
+    /// or loses authority and every amount and recipient that the transaction names. An error
+    /// ends the step: that transaction is not signed. A step whose result the ledger already
+    /// shows signs nothing and asks nothing, and so does a run that sends a transaction which
+    /// an earlier run of the same request ID signed.
+    pub confirm: &'a dyn Fn(&str) -> Result<()>,
 }
 /// One compared fact of a verification: what the owner's document approves and what the
 /// ledger holds.
@@ -386,5 +480,66 @@ mod tests {
             let wire = serde_json::to_value(&p).unwrap();
             assert_eq!(serde_json::from_value::<PairedExport>(wire).unwrap(), p);
         }
+    }
+}
+#[cfg(test)]
+mod setup_asset {
+    use super::{NativeWalletAsset, Setup, SetupAsset};
+
+    fn setup<'a>(amount: Option<&'a str>, asset: &'a NativeWalletAsset) -> Setup<'a> {
+        Setup {
+            agent: "agent",
+            server: "server",
+            request_id: "setup-0001",
+            fee_per_operation: "100",
+            amount,
+            asset,
+        }
+    }
+    fn issued(issuer: &str) -> NativeWalletAsset {
+        NativeWalletAsset {
+            symbol: "TKN".into(),
+            issuer: Some(issuer.into()),
+        }
+    }
+    /// The found asset is the confirmed one, or the setup is refused: another code, another
+    /// issuer of the same code, and an issued asset in place of the network's own.
+    #[test]
+    fn a_setup_asset_that_differs_from_the_confirmed_asset_is_refused() {
+        let own = NativeWalletAsset {
+            symbol: "OWN".into(),
+            issuer: None,
+        };
+        let (first, second) = (issued("ISSUER-ONE"), issued("ISSUER-TWO"));
+        for (confirmed, found) in [(&own, &first), (&first, &own), (&first, &second)] {
+            let request = setup(Some("20"), confirmed);
+            for found in [SetupAsset::Template(found), SetupAsset::Signed(found)] {
+                let refused = request.check_asset(found).unwrap_err();
+                assert_eq!(refused.api_code.as_deref(), Some("asset_mismatch"));
+                assert!(
+                    refused
+                        .message
+                        .contains("signed no transaction and sent none")
+                );
+            }
+            assert!(request.check_asset(SetupAsset::Template(confirmed)).is_ok());
+            assert!(request.check_asset(SetupAsset::Signed(confirmed)).is_ok());
+        }
+        // Each text names both assets in full and the step that the owner takes next.
+        let request = setup(None, &first);
+        assert_eq!(
+            request
+                .check_asset(SetupAsset::Template(&second))
+                .unwrap_err()
+                .message,
+            "The server's wallet template names TKN of issuer ISSUER-TWO; the owner confirmed TKN of issuer ISSUER-ONE. This run signed no transaction and sent none. Confirm TKN of issuer ISSUER-TWO to set the wallet up in it."
+        );
+        assert_eq!(
+            request
+                .check_asset(SetupAsset::Signed(&own))
+                .unwrap_err()
+                .message,
+            "This request ID holds a signed setup in OWN; the owner confirmed TKN of issuer ISSUER-ONE. This run signed no transaction and sent none. Confirm OWN to resume that setup, or use a new request ID."
+        );
     }
 }
