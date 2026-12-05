@@ -341,6 +341,17 @@ pub trait RuntimeProvider {
         p: &crate::vendor::runtime::OwnerPacket,
         signed_payload: &[u8],
     ) -> Result<crate::vendor::runtime::OwnerSigned>;
+    /// The rail's notices about the installed wallet of `i` now
+    /// ([`crate::vendor::runtime::Warning`]): none for a wallet with no risk that the rail
+    /// reads. A notice refuses nothing. A read that fails is an error, and the host then shows
+    /// no notice; it holds no step back for it. A rail with no notices keeps this default.
+    fn owner_warnings(
+        &self,
+        i: &crate::vendor::runtime::Installation,
+    ) -> Result<Vec<crate::vendor::runtime::Warning>> {
+        let _ = i;
+        Ok(Vec::new())
+    }
     /// One pass of the owner-signed step `p`. In a pass the rail looks the step up, checks it,
     /// sends it, and writes each transition of its own record of the step through `journal`
     /// ([`crate::vendor::runtime::OwnerStepJournal`]). The rail owns the order of a pass, the

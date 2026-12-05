@@ -297,13 +297,12 @@ pub struct OwnerInfo {
     pub signing_payload: Vec<u8>,
     pub transaction_hash: [u8; 32],
     pub expires_at: u64,
-    /// The rail's notices of this preparation ([`Warning`]); empty for none. They refuse nothing.
-    pub warnings: Vec<Warning>,
 }
-/// A notice of a rail beside an answer that it gives: a risk that the wallet's owner or its
-/// agent can act on, as a wallet that expires soon. A warning refuses nothing and changes no
-/// answer: the rail prepares and sends the step as without it. A host passes each warning on
-/// unchanged and shows it.
+/// A notice of a rail about an installed wallet: a risk that the wallet's owner or its agent
+/// can act on, as a wallet that expires soon. A warning refuses nothing and changes no answer:
+/// the rail prepares and sends a step as without it. A host asks for the notices beside the
+/// preparation of an owner step (`RuntimeProvider::owner_warnings`), takes those of a pass
+/// ([`OwnerStepPass::warnings`]), passes each on unchanged and shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Warning {
