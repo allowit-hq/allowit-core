@@ -83,7 +83,16 @@ CAIP-2 network id. Engine, CLI and app reach vendor behavior only through the SD
   send the caller looks the
   step up first. While the lookup stays inconclusive it may send the same signed bytes again,
   which a rail guarantees to apply at most once; a lookup that fails sends nothing. The send
-  cutoff is no proof of a lapse. `prepare_close` prepares the step that closes a wallet of a kind
+  cutoff is no proof of a lapse. `run_owner_step` is one pass of a signed step by these rules: the
+  rail looks the step up, checks it, sends it, and writes its own record of the step through the
+  caller's `OwnerStepJournal`, whose bytes only the rail reads. The answer is an `OwnerStepState`
+  (settled with its receipt, pending, not sent, lapsed, or ended: it can no longer apply and its
+  result was not read) with the rail's `Warning`s, which refuse nothing. The caller lets one pass
+  at a time run a step. An error leaves the step as the journal holds it;
+  `OWNER_TRANSACTION_EXPIRED` comes only for a step at its send cutoff of which nothing can be
+  pending (it never left, or the network refused each send of it), which the caller drops.
+  `owner_warnings` gives the rail's notices about an installed wallet, for a host to show beside
+  a preparation; the default gives none. `prepare_close` prepares the step that closes a wallet of a kind
   that closes. `wallet_closed` takes the height of what the caller last knows of the wallet. It
   gives the height of the one reply that shows the wallet absent, at or after that height, and
   nothing for a wallet that the reply shows present or whose kind never closes; a reply of an
@@ -206,9 +215,9 @@ that the server sent. So the server releases an open operation only on its termi
 `RuntimeProvider::lapsed`: the rail's proof that the operation did not run and can no longer run, from the ledger past
 its signed time bound and the network's history of its executions in any envelope. The time bound alone proves no
 lapse: once that history no longer holds the preparation, the operation stays open until its owner releases it.
-`false` means not proven, and the operation stays open. The method has a default that proves nothing. `RuntimeProvider::owner_lapsed`
-gives the same proof for a sent owner transaction, by its hash, the height at which the server prepared it and its
-expiry: the server drops the owner's pending step only on this proof or on its receipt.
+`false` means not proven, and the operation stays open. The method has a default that proves nothing. A sent owner
+step ends in its rail's pass (`RuntimeProvider::run_owner_step`): the server drops the owner's pending step only on
+the state that the pass answers.
 
 A server keeps the figures that a contract wallet does not keep itself, such as every figure of a Simple wallet.
 `RuntimeProvider::usage` gives what an operation adds to them when it executes, as the wallet counts it (`Usage`:
@@ -630,7 +639,7 @@ The portable `String` has only the traits of a native contract string. Host code
 A host dependency names a tag and its minor version:
 
 ```toml
-allowit-core = { git = "https://github.com/allowit-hq/allowit-core.git", tag = "v0.21.0", version = "0.21", default-features = false, features = ["client", "transport"] }
+allowit-core = { git = "https://github.com/allowit-hq/allowit-core.git", tag = "v0.22.0", version = "0.22", default-features = false, features = ["client", "transport"] }
 ```
 
 The crate supports its minimal `no_std` host profile. The policy evaluator requires `std`
