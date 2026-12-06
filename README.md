@@ -40,6 +40,11 @@ CAIP-2 network id. Engine, CLI and app reach vendor behavior only through the SD
 - `Receipt::settled_at`: when a verified receipt's operation settled, in Unix seconds, as the rail
   states it from the network (`PacketProvider::receipt_settled_at`; default `None`). A server opens the
   daily window of a policy value that it keeps there.
+- `RuntimeProvider::observe_transaction`: the receipt of the transaction that a signed packet holds,
+  looked up by the packet and not checked against it; the caller verifies it
+  (`Receipt::verify_operation`). The default looks up the packet's 32-byte `transaction_hash`
+  (`observe_hash`). A rail whose network finds a transaction by more than that hash, such as its
+  signature, answers from the packet and refuses `observe_hash`.
 - `Snapshot::observed_at`: when the ledger or block of a read closed, in Unix seconds, as the rail
   states it from the network (`PacketProvider::snapshot_observed_at`; default `None`). A server judges
   a time-dependent value of the read at this time, such as an open daily window, and not on its own
