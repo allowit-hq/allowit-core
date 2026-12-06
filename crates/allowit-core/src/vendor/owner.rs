@@ -56,6 +56,18 @@ pub struct Setup<'a> {
     /// request signed. It refuses a difference before it signs or sends a transaction.
     pub asset: &'a NativeWalletAsset,
 }
+/// An owner step that a host asks the owner to confirm before the rail signs it. Each names the
+/// amount that the owner typed, as decimal text in the installed asset.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Question<'a> {
+    /// The setup of a Native wallet, with the amount of [`Setup::amount`].
+    Setup { amount: Option<&'a str> },
+    /// The deployment of a Native wallet that binds a reviewed policy, with its amount.
+    NativeDeploy { amount: Option<&'a str> },
+    /// A refill of an installed wallet by `amount`.
+    Fund { amount: &'a str },
+}
 /// The asset of a Native wallet: the asset's code and, for an issued asset, its issuer. The
 /// server's wallet template of a network states the asset of a new wallet, and an owner confirms
 /// one in [`Setup::asset`].
