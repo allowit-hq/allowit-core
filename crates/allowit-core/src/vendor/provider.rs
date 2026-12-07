@@ -23,7 +23,26 @@ pub trait RuntimeProvider {
         accounting: Option<&crate::vendor::runtime::Accounting>,
     ) -> Result<crate::vendor::runtime::Snapshot>;
     fn current_height(&self) -> Result<u64>;
+    /// The receipt of the transaction with the 32-byte hash `hash`, as the network holds it, or
+    /// `None` while it holds none. A rail whose network does not find a transaction by a
+    /// 32-byte hash refuses, and its caller looks the transaction up by its signed packet
+    /// ([`Self::observe_transaction`]).
     fn observe_hash(&self, hash: &[u8; 32]) -> Result<Option<crate::vendor::runtime::Receipt>>;
+    /// The receipt of the transaction that the signed packet `p` holds, as the network holds
+    /// it, or `None` while it holds none. The rail finds the transaction by the packet, so a
+    /// network that names a transaction by more than a 32-byte hash, such as its signature,
+    /// answers too. The default looks up the packet's `transaction_hash` ([`Self::observe_hash`]).
+    ///
+    /// The receipt is the network's answer, not checked against `p`: the caller verifies it
+    /// ([`crate::vendor::runtime::Receipt::verify_operation`]). So a receipt of another
+    /// transaction under the same name is an answer that the caller can tell from a failed
+    /// lookup, which [`Self::observe`] does not give.
+    fn observe_transaction(
+        &self,
+        p: &crate::vendor::runtime::Signed,
+    ) -> Result<Option<crate::vendor::runtime::Receipt>> {
+        self.observe_hash(&p.info()?.transaction_hash)
+    }
     fn import(
         &self,
         a: &crate::vendor::config::ServerAuthority,
@@ -698,7 +717,8 @@ mod defaults {
             unimplemented!()
         }
         fn observe_hash(&self, hash: &[u8; 32]) -> Result<Option<crate::vendor::runtime::Receipt>> {
-            unimplemented!()
+            *LOOKED_UP.lock().unwrap() = Some(*hash);
+            Ok(None)
         }
         fn import(
             &self,
@@ -867,6 +887,8 @@ mod defaults {
             unimplemented!()
         }
     }
+    /// The hash of the last lookup of [`Bare`] by a hash.
+    static LOOKED_UP: std::sync::Mutex<Option<[u8; 32]>> = std::sync::Mutex::new(None);
     struct Packets;
     static PACKETS: Packets = Packets;
     #[allow(unused_variables)]
@@ -891,7 +913,12 @@ mod defaults {
             p: &crate::vendor::runtime::Packet,
             k: crate::vendor::runtime::Kind,
         ) -> Result<crate::vendor::runtime::PacketInfo> {
-            unimplemented!()
+            Ok(crate::vendor::runtime::PacketInfo {
+                operation_id: [6; 32],
+                transaction_hash: [7; 32],
+                wallet: String::new(),
+                expires_at: 0,
+            })
         }
         fn validate_signed(&self, p: &crate::vendor::runtime::Packet) -> Result<()> {
             unimplemented!()
@@ -1002,6 +1029,15 @@ mod defaults {
             refused(Bare.prepare_code_renewal_until(&[1; 32], 1, validity)),
             3
         );
+    }
+    /// The lookup of a transaction by its signed packet looks up the packet's transaction hash,
+    /// unless the rail finds its transactions another way.
+    #[test]
+    fn a_transaction_is_looked_up_by_the_hash_of_its_signed_packet_by_default() {
+        let signed = crate::vendor::runtime::Signed(packet());
+        *LOOKED_UP.lock().unwrap() = None;
+        assert!(Bare.observe_transaction(&signed).unwrap().is_none());
+        assert_eq!(*LOOKED_UP.lock().unwrap(), Some([7; 32]));
     }
     /// A rail that does not read the asset of a new Native wallet is refused, never given an
     /// asset.

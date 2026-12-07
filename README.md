@@ -40,6 +40,11 @@ CAIP-2 network id. Engine, CLI and app reach vendor behavior only through the SD
 - `Receipt::settled_at`: when a verified receipt's operation settled, in Unix seconds, as the rail
   states it from the network (`PacketProvider::receipt_settled_at`; default `None`). A server opens the
   daily window of a policy value that it keeps there.
+- `RuntimeProvider::observe_transaction`: the receipt of the transaction that a signed packet holds,
+  looked up by the packet and not checked against it; the caller verifies it
+  (`Receipt::verify_operation`). The default looks up the packet's 32-byte `transaction_hash`
+  (`observe_hash`). A rail whose network finds a transaction by more than that hash, such as its
+  signature, answers from the packet and refuses `observe_hash`.
 - `Snapshot::observed_at`: when the ledger or block of a read closed, in Unix seconds, as the rail
   states it from the network (`PacketProvider::snapshot_observed_at`; default `None`). A server judges
   a time-dependent value of the read at this time, such as an open daily window, and not on its own
@@ -99,7 +104,13 @@ CAIP-2 network id. Engine, CLI and app reach vendor behavior only through the SD
   nothing for a wallet that the reply shows present or whose kind never closes; a reply of an
   earlier height decides nothing and is an uncertain error.
 - `TestSupport`: the testnet, fixtures and skipped features that shared looped tests use.
-- `policy_functions`: vendor evidence functions that policies may call. The default is none.
+- `policy_functions`: vendor evidence functions that policies may call. The default is none. A rail's `price`
+  function answers `vendor::price::PriceObservation` (`PriceObservation::to_value`), the one form that a host
+  decodes: a price is in display units scaled by `PRICE_SCALE`, every other amount is in base units, and a
+  vault's observation states the precision of its asset and of its shares, whether the vault can execute the
+  quoted redemption, and the one finalized ledger that its figures came from; it has depth only when the rail
+  bound the vault's code and read that the vault can execute it. The query has the same units:
+  its amount is in base units of the priced asset, and its expected price is in display units at that scale.
 - `paid_service`: the paid-service hook. The default is none.
 - `settlement_service`: the settlement-service hook. The default is none.
 - `custom_wallet_build`: the "build custom wallet" hook. The default is none.

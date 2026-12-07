@@ -432,11 +432,12 @@ mod tests {
     const POLICY_NAME_FILES: [&str; 2] = ["portable/core.rs", "policy_source/derive.rs"];
     /// The other string constants of code form that are no error code: JSON keys, names of
     /// the policy language and actions of owner steps, by file and constant.
-    const NOT_CODES: [(&str, &str); 6] = [
+    const NOT_CODES: [(&str, &str); 7] = [
         ("policy_source.rs", "SERVER_TEXT"),
         ("policy_source.rs", "INDEXED_FIELD"),
         ("vendor/execution.rs", "KEY"),
         ("vendor/execution.rs", "EXPLORER_KEY"),
+        ("vendor/price.rs", "FUNCTION"),
         // The actions of the owner steps of a params update.
         ("vendor/runtime.rs", "UPDATE_PARAMS"),
         ("vendor/runtime.rs", "STAGE_PARAMS"),
