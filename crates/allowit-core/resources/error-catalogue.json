@@ -226,6 +226,7 @@
     {"code": "facilitator_fee_budget_exhausted", "for": "operator", "title": "Facilitator fee budget exhausted"},
     {"code": "authorization_already_settled", "for": "agent", "title": "Duplicate authorization"},
     {"code": "authorization_in_settlement", "for": "agent", "title": "Authorization in use"},
+    {"code": "settlement_unresolved", "for": "agent", "title": "Authorization result unknown"},
     {"code": "facilitator_busy", "for": "agent", "title": "Facilitator busy"}
   ]
 }
