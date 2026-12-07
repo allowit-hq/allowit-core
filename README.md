@@ -204,9 +204,12 @@ as the request of a signed fetch, and anyone verifies them with the server's pub
 
 ### Contract wallet deployment
 
-`OwnerAction::Create` creates a contract wallet and funds it in one owner transaction: `units` of the
-installed asset, and `fee_asset_units` of the network's fee asset when the installed asset is another
-asset; the wallet repays the network fee of each operation from it. `owner::Deploy` carries the same two
+`OwnerAction::Create` creates a contract wallet and funds it, in one owner transaction where one transaction
+of the network holds the creation: `units` of the installed asset, and `fee_asset_units` of the network's fee asset when the installed asset is another
+asset; the wallet repays the network fee of each operation from it. A rail whose transaction does not hold
+the whole creation prepares it as several owner transactions: each call of `prepare_owner` prepares the one
+that is due by the ledger, the first one moves the amounts, and `Resources::wallet_present` is true only
+after the last one. `owner::Deploy` carries the same two
 amounts as decimal text. The server's account sends each agent operation and pays its fee, and the wallet
 repays it, so the deployment needs no other owner signature.
 
@@ -236,7 +239,11 @@ owner packet. The call is a separate provider method with a default. `ParamsUpda
 complete typed value. `ParamsUpdate::apply` changes installed params only: it adds no param, removes none
 and keeps the type of each value. The rail writes the next configuration revision and keeps the policy
 source, the recorded usage and the request nonce. `OwnerRuntime::with_params` returns the installation
-that a caller stores after the update settles.
+that a caller stores after the update settles. The action of the update's step is `update_params`
+(`runtime::UPDATE_PARAMS`). A rail whose transaction does not hold the new values first prepares steps with the
+action `stage_params` (`runtime::STAGE_PARAMS`): such a step stages a part of the values and changes nothing that
+the wallet enforces, a caller records no update for it, and prepares the update again after it settled. The action
+is the rail's own word for its packet: a caller that records no update for such a step relies on the rail for it.
 
 `OwnerProvider` has these client calls. Each has a default that reports `unsupported`, and a rail without
 a call declares the matching `Feature` skipped.
@@ -570,7 +577,9 @@ from a service, the comparison holds against the step and not against that servi
 the rail's signing element with the step. This is the contract of a rail that makes the comparison: it compares the
 two before the wallet opens and refuses a step that differs with the typed code `owner_step_differs` and a text that
 names what differs, and it bounds what the service chooses and the owner does not review. A rail states in its own
-documents whether its element makes the comparison.
+documents whether its element makes the comparison. One intent can take more than one owner step: a creation on a
+rail whose transaction does not hold it, or a change of values that the rail first stages. Each such step is held to
+the same intent. The `action` of a step that stages values is `stage_params`, under the intent `update_params`.
 
 The owner-review types (`OwnerReviewSnapshot`, `OwnerReview`, `OwnerReviewRow`, `PastDecision`, `OwnerAnswer` and the
 types that they use) describe what a server answers about a request that waits for its policy owner and about a
