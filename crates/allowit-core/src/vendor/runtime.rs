@@ -711,8 +711,13 @@ pub struct ObservedAuthorization {
     pub receipt: Receipt,
     pub status: Status,
 }
-/// An owner action on an installation. A rail prepares each as one owner transaction with
-/// `RuntimeProvider::prepare_owner`.
+/// An owner action on an installation. A rail prepares each with
+/// `RuntimeProvider::prepare_owner`. Where one transaction of its network holds the whole
+/// action, that is one owner transaction. A rail whose transaction does not hold it prepares
+/// the action as several owner transactions. Each call then prepares the transaction that is due
+/// by the ledger, and the caller asks again after that transaction settled. The rail tells the
+/// due transaction from the ledger and not from the caller's records, so a caller that stopped
+/// goes on with the same call.
 #[derive(Clone, Debug)]
 pub enum OwnerAction {
     /// Create the wallet with the code `wasm` and fund it in the same transaction: `units` of
@@ -720,6 +725,10 @@ pub enum OwnerAction {
     /// wallet repays the network fee of its operations, when the installed asset is another
     /// asset. The network holds the code already: the server uploads it with the transaction
     /// of `RuntimeProvider::prepare_code_within`, and an upload gives no authority.
+    ///
+    /// A rail that creates a wallet in several owner transactions moves the amounts in the
+    /// first one. The wallet is present ([`Resources::wallet_present`]) only after the last
+    /// one, and the rail prepares no operation of the wallet before it.
     Create {
         wasm: Vec<u8>,
         units: i128,
@@ -737,9 +746,22 @@ pub enum OwnerAction {
         recipient: Option<String>,
     },
 }
+/// The action of the owner step that updates installed params: [`OwnerInfo::action`] of the
+/// packet that `RuntimeProvider::prepare_params_update` prepares.
+pub const UPDATE_PARAMS: &str = "update_params";
+/// The action of an owner step that a rail prepares before an update of params whose new
+/// values do not fit one of its transactions: the step stages a part of the values. It changes
+/// nothing that the wallet enforces, and the wallet's configuration revision stays. A caller
+/// records no update for it and prepares the update again after it settled, until the packet's
+/// action is [`UPDATE_PARAMS`]. The action is the rail's own word for its packet: a caller that
+/// records no update for such a step relies on the rail for it.
+pub const STAGE_PARAMS: &str = "stage_params";
 /// The owner action that changes installed params on an active wallet. A rail prepares its
 /// owner step with `RuntimeProvider::prepare_params_update`: it writes the next configuration
-/// revision and keeps the policy source, the recorded usage and the request nonce.
+/// revision and keeps the policy source, the recorded usage and the request nonce. The step
+/// that writes the next revision puts every new value into effect in the same transaction. A
+/// rail whose transaction does not hold the new values first prepares steps with the action
+/// [`STAGE_PARAMS`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ParamsUpdate {

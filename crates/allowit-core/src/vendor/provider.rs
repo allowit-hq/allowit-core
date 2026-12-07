@@ -343,6 +343,8 @@ pub trait RuntimeProvider {
     /// signed step with the installation `i` ([`Self::validate_owner_signed`],
     /// [`Self::broadcast_owner`]), and `observe_owner`.
     /// A rail refuses an update whose expected revision is not the installed one.
+    /// The packet's action is `runtime::UPDATE_PARAMS`, or `runtime::STAGE_PARAMS` for a step
+    /// that only stages a part of the new values before the update.
     fn prepare_params_update(
         &self,
         i: &crate::vendor::runtime::Installation,
@@ -618,7 +620,8 @@ pub trait OwnerProvider {
         let _ = (cx, r);
         Err(Error::unsupported("This rail does not revise a draft"))
     }
-    /// Change installed params on an active wallet with one owner signature. The workflow is
+    /// Change installed params on an active wallet with one owner signature, or with several on
+    /// a rail that first stages the new values (`runtime::STAGE_PARAMS`). The workflow is
     /// resume-safe under its request id. A rail without it declares `Feature::UpdateParams`
     /// skipped.
     fn update_params(

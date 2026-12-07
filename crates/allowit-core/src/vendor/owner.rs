@@ -13,8 +13,10 @@ pub struct Context<'a> {
     pub signer: &'a dyn Signer,
     pub clock: &'a dyn Fn() -> Result<u64>,
 }
-/// The deployment of a contract wallet: one owner transaction creates the wallet with the
-/// reviewed code and funds it.
+/// The deployment of a contract wallet: the owner creates the wallet with the reviewed code
+/// and funds it. That is one owner transaction, or several on a rail whose transaction does
+/// not hold the whole creation: the rail's client signs each under `request_id`, and the
+/// deployment is done when the wallet is installed.
 pub struct Deploy<'a> {
     pub draft: &'a [u8],
     pub agent: &'a str,

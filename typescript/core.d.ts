@@ -731,6 +731,10 @@ export type OwnerIntentAction = 'create_wallet' | 'extend' | 'fund' | 'update_pa
  * the comparison compares the prepared step with the intent before the wallet opens, and refuses a step that
  * differs with the code `owner_step_differs` and a text that names what differs. A value that the service
  * chooses and the owner does not review, such as a fee within the rail's ceiling, is the rail's to bound.
+ *
+ * One intent can take more than one owner step: a creation on a rail whose transaction does not hold it, or a
+ * change of values that the rail first stages. Each such step is held to the same intent. The `action` of a
+ * step that stages values is `stage_params`, under the intent `update_params`.
  */
 export interface OwnerIntent {
   readonly action: OwnerIntentAction;
