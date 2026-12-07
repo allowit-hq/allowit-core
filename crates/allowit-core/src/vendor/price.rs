@@ -134,9 +134,9 @@ impl PriceObservation {
     }
     /// The observation that a rail's evidence function answered. Any other form is refused: a
     /// host reads no rail's own fields. The form is a JSON object, and so is its `vault`. A
-    /// vault's depth is more than zero only when the rail bound the vault's code and read that
-    /// the vault can execute the redemption: an observation that claims depth without both is
-    /// refused.
+    /// vault's depth is zero or the quoted shares, and it is the quoted shares only when the rail
+    /// bound the vault's code and read that the vault can execute the redemption: an observation
+    /// that claims other depth is refused.
     pub fn from_value(value: &Value) -> Result<Self> {
         let refused = || Error::config("The rail's price observation is not in the common form");
         // Serde also reads a struct from a positional array: the form is an object only.
@@ -146,7 +146,9 @@ impl PriceObservation {
         let read = Self::deserialize(value).map_err(|_| refused())?;
         if let Some(v) = &read.vault
             && read.depth > 0
-            && (!v.executable || v.code.as_deref().is_none_or(str::is_empty))
+            && (read.depth != v.shares
+                || !v.executable
+                || v.code.as_deref().is_none_or(str::is_empty))
         {
             return Err(refused());
         }
@@ -206,19 +208,49 @@ pub fn share_price(
         return None;
     }
     // paid * 10^share_decimals * PRICE_SCALE / (shares * 10^asset_decimals), with the powers of
-    // ten cancelled first, so that equal precisions never multiply.
+    // ten cancelled first and the product kept in 256 bits, so that the result is exact.
     let up = i32::from(share_decimals) + i32::from(PRICE_DECIMALS) - i32::from(asset_decimals);
-    let ten = |exponent: i32| 10i128.checked_pow(exponent.unsigned_abs());
-    let (multiplier, denominator) = if up >= 0 {
-        (ten(up)?, shares)
+    let ten = |exponent: i32| 10u128.checked_pow(exponent.unsigned_abs());
+    let (paid, shares) = (paid.unsigned_abs(), shares.unsigned_abs());
+    let price = if up >= 0 {
+        mul_div(paid, ten(up)?, shares)?
     } else {
-        (1, shares.checked_mul(ten(up)?)?)
+        match ten(up).and_then(|power| shares.checked_mul(power)) {
+            Some(denominator) => paid / denominator,
+            // A denominator beyond 128 bits is more than any amount: the price reads as zero.
+            None => 0,
+        }
     };
-    // floor((q * d + r) * m / d) = q * m + floor(r * m / d), with r < d.
-    let (whole, rest) = (paid / denominator, paid % denominator);
-    whole
-        .checked_mul(multiplier)?
-        .checked_add(rest.checked_mul(multiplier)? / denominator)
+    i128::try_from(price).ok()
+}
+
+/// `a * b / d`, rounded down, with the product in 256 bits; `None` when the quotient does not
+/// fit 128 bits or `d` is zero.
+fn mul_div(a: u128, b: u128, d: u128) -> Option<u128> {
+    if d == 0 {
+        return None;
+    }
+    const LOW: u128 = u64::MAX as u128;
+    let (a1, a0, b1, b0) = (a >> 64, a & LOW, b >> 64, b & LOW);
+    let (p00, p01, p10, p11) = (a0 * b0, a0 * b1, a1 * b0, a1 * b1);
+    let middle = (p00 >> 64) + (p01 & LOW) + (p10 & LOW);
+    let low = (p00 & LOW) | (middle << 64);
+    let high = p11 + (p01 >> 64) + (p10 >> 64) + (middle >> 64);
+    if high >= d {
+        return None;
+    }
+    // Long division of (high, low) by d, one bit at a time.
+    let (mut rest, mut quotient) = (high, 0u128);
+    for bit in (0..128).rev() {
+        let carry = rest >> 127;
+        rest = (rest << 1) | ((low >> bit) & 1);
+        quotient <<= 1;
+        if carry == 1 || rest >= d {
+            rest = rest.wrapping_sub(d);
+            quotient |= 1;
+        }
+    }
+    Some(quotient)
 }
 
 fn scaled_text(value: i128) -> String {
@@ -357,6 +389,9 @@ mod tests {
         unbound["vault"].as_object_mut().unwrap().remove("code");
         let mut unexecutable = good.clone();
         unexecutable["vault"]["executable"] = json!(false);
+        // Depth beyond the quoted shares, which are all that the rail read as executable.
+        let mut deeper = good.clone();
+        deeper["depth"] = json!("2000001");
         for value in [
             unstated,
             own,
@@ -368,6 +403,7 @@ mod tests {
             vault_array,
             unbound.clone(),
             unexecutable.clone(),
+            deeper,
         ] {
             assert!(PriceObservation::from_value(&value).is_err(), "{value}");
         }
@@ -394,6 +430,15 @@ mod tests {
         // An asset with more decimals than the shares and the price together.
         assert_eq!(share_price(one, 1, 18, 0), Some(PRICE_SCALE));
         assert_eq!(share_price(5, 1, 18, 0), Some(0));
+        // Exact where an intermediate product passes 128 bits, and zero where the denominator
+        // passes them.
+        let big = 10i128.pow(32);
+        assert_eq!(share_price(big, big + 1, 18, 18), Some(9_999_999));
+        assert_eq!(share_price(i128::MAX, i128::MAX, 0, 0), Some(PRICE_SCALE));
+        assert_eq!(share_price(1, i128::MAX, 8, 0), Some(0));
+        assert_eq!(mul_div(u128::MAX, u128::MAX, u128::MAX), Some(u128::MAX));
+        assert_eq!(mul_div(u128::MAX, 2, 1), None);
+        assert_eq!(mul_div(1, 1, 0), None);
         // 2.1 of an asset with 6 decimals for 2 shares with 6 decimals: 1.05 a share.
         assert_eq!(share_price(2_100_000, 2_000_000, 6, 6), Some(10_500_000));
         // The same redemption of an asset with 7 decimals and shares with 18.
