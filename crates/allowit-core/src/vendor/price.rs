@@ -43,8 +43,9 @@ pub struct PriceObservation {
     pub price: i128,
     /// How much of the priced asset the observation covers inside the query's band, in base
     /// units of that asset: for a market, what its offers inside the band take; for a vault,
-    /// the quoted shares, and zero when its price is outside the band or it cannot execute the
-    /// quoted amount.
+    /// the quoted shares, and zero when its price is outside the band, when it cannot execute
+    /// the quoted amount, or when the rail bound no code (`vault.executable` false or
+    /// `vault.code` absent).
     #[serde(with = "decimal")]
     pub depth: i128,
     /// The average price of the recent trades, scaled by [`PRICE_SCALE`]; zero without trades.
@@ -132,10 +133,23 @@ impl PriceObservation {
         serde_json::to_value(self).map_err(|_| Error::config("Cannot encode the price observation"))
     }
     /// The observation that a rail's evidence function answered. Any other form is refused: a
-    /// host reads no rail's own fields.
+    /// host reads no rail's own fields. The form is a JSON object, and so is its `vault`. A
+    /// vault's depth is more than zero only when the rail bound the vault's code and read that
+    /// the vault can execute the redemption: an observation that claims depth without both is
+    /// refused.
     pub fn from_value(value: &Value) -> Result<Self> {
         let refused = || Error::config("The rail's price observation is not in the common form");
+        // Serde also reads a struct from a positional array: the form is an object only.
+        if !value.is_object() || !matches!(value.get("vault"), None | Some(Value::Object(_))) {
+            return Err(refused());
+        }
         let read = Self::deserialize(value).map_err(|_| refused())?;
+        if let Some(v) = &read.vault
+            && read.depth > 0
+            && (!v.executable || v.code.as_deref().is_none_or(str::is_empty))
+        {
+            return Err(refused());
+        }
         let vault = read.vault.iter().flat_map(|v| {
             [
                 Some(v.shares),
@@ -181,7 +195,7 @@ impl VaultObservation {
 /// The price of a vault's share from a redemption: `paid` base units of the asset for `shares`
 /// base units of shares, as display units of the asset for one whole share, scaled by
 /// [`PRICE_SCALE`] and rounded down. `None` without shares, for a negative amount or on
-/// overflow.
+/// overflow of the result or of its scale.
 pub fn share_price(
     paid: i128,
     shares: i128,
@@ -191,12 +205,20 @@ pub fn share_price(
     if paid < 0 || shares <= 0 {
         return None;
     }
-    let ten = |exponent: u8| 10i128.checked_pow(u32::from(exponent));
-    let numerator = paid
-        .checked_mul(ten(share_decimals)?)?
-        .checked_mul(PRICE_SCALE)?;
-    let denominator = shares.checked_mul(ten(asset_decimals)?)?;
-    numerator.checked_div(denominator)
+    // paid * 10^share_decimals * PRICE_SCALE / (shares * 10^asset_decimals), with the powers of
+    // ten cancelled first, so that equal precisions never multiply.
+    let up = i32::from(share_decimals) + i32::from(PRICE_DECIMALS) - i32::from(asset_decimals);
+    let ten = |exponent: i32| 10i128.checked_pow(exponent.unsigned_abs());
+    let (multiplier, denominator) = if up >= 0 {
+        (ten(up)?, shares)
+    } else {
+        (1, shares.checked_mul(ten(up)?)?)
+    };
+    // floor((q * d + r) * m / d) = q * m + floor(r * m / d), with r < d.
+    let (whole, rest) = (paid / denominator, paid % denominator);
+    whole
+        .checked_mul(multiplier)?
+        .checked_add(rest.checked_mul(multiplier)? / denominator)
 }
 
 fn scaled_text(value: i128) -> String {
@@ -318,6 +340,23 @@ mod tests {
         negative_depth["depth"] = json!("-1");
         let mut negative_amount = good.clone();
         negative_amount["vault"]["reserves"] = json!("-9000000");
+        // A positional array, here or in place of the vault.
+        let array = json!([
+            "10500000",
+            "2000000",
+            "0",
+            0,
+            1_800_000_000u64,
+            "a vault",
+            null
+        ]);
+        let mut vault_array = good.clone();
+        vault_array["vault"] = json!(["asset", "USDC", 6, 6, "2000000", "2100000", true, 42]);
+        // Depth of a vault whose rail bound no code, or that cannot execute the redemption.
+        let mut unbound = good.clone();
+        unbound["vault"].as_object_mut().unwrap().remove("code");
+        let mut unexecutable = good.clone();
+        unexecutable["vault"]["executable"] = json!(false);
         for value in [
             unstated,
             own,
@@ -325,13 +364,36 @@ mod tests {
             padded,
             negative_depth,
             negative_amount,
+            array,
+            vault_array,
+            unbound.clone(),
+            unexecutable.clone(),
         ] {
             assert!(PriceObservation::from_value(&value).is_err(), "{value}");
         }
     }
 
+    /// Without depth, a vault may state that it binds no code or cannot execute the redemption.
+    #[test]
+    fn a_vault_without_depth_may_bind_no_code_and_execute_nothing() {
+        let mut quote = vault();
+        quote.depth = 0;
+        let v = quote.vault.as_mut().unwrap();
+        v.code = None;
+        v.executable = false;
+        let value = quote.to_value().unwrap();
+        assert_eq!(PriceObservation::from_value(&value).unwrap(), quote);
+    }
+
     #[test]
     fn a_share_price_is_in_display_units_whatever_the_precisions_are() {
+        // One for one at 18 decimals on both sides: the precisions cancel before they multiply.
+        let one = 10i128.pow(18);
+        assert_eq!(share_price(one, one, 18, 18), Some(PRICE_SCALE));
+        assert_eq!(share_price(3 * one, 2 * one, 18, 18), Some(15_000_000));
+        // An asset with more decimals than the shares and the price together.
+        assert_eq!(share_price(one, 1, 18, 0), Some(PRICE_SCALE));
+        assert_eq!(share_price(5, 1, 18, 0), Some(0));
         // 2.1 of an asset with 6 decimals for 2 shares with 6 decimals: 1.05 a share.
         assert_eq!(share_price(2_100_000, 2_000_000, 6, 6), Some(10_500_000));
         // The same redemption of an asset with 7 decimals and shares with 18.

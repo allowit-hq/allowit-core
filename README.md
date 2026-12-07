@@ -103,7 +103,8 @@ CAIP-2 network id. Engine, CLI and app reach vendor behavior only through the SD
   function answers `vendor::price::PriceObservation` (`PriceObservation::to_value`), the one form that a host
   decodes: a price is in display units scaled by `PRICE_SCALE`, every other amount is in base units, and a
   vault's observation states the precision of its asset and of its shares, whether the vault can execute the
-  quoted redemption, and the one finalized ledger that its figures came from. The query has the same units:
+  quoted redemption, and the one finalized ledger that its figures came from; it has depth only when the rail
+  bound the vault's code and read that the vault can execute it. The query has the same units:
   its amount is in base units of the priced asset, and its expected price is in display units at that scale.
 - `paid_service`: the paid-service hook. The default is none.
 - `settlement_service`: the settlement-service hook. The default is none.
