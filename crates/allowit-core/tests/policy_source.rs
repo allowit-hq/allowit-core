@@ -147,12 +147,14 @@ fn packaged_resources_compile_and_reject_against_their_own_portable_library() {
         .canonicalize()
         .unwrap()
         .join(format!("allowit-resource-{}-{nonce}", std::process::id()));
-    let mut builder = fs::DirBuilder::new();
+    let builder = fs::DirBuilder::new();
     #[cfg(unix)]
-    {
+    let builder = {
         use std::os::unix::fs::DirBuilderExt;
+        let mut builder = builder;
         builder.mode(0o700);
-    }
+        builder
+    };
     builder.create(&directory).unwrap();
     struct RemoveDirectory(std::path::PathBuf);
     impl Drop for RemoveDirectory {

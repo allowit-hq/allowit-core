@@ -23,6 +23,10 @@ pub trait RuntimeProvider {
         accounting: Option<&crate::vendor::runtime::Accounting>,
     ) -> Result<crate::vendor::runtime::Snapshot>;
     fn current_height(&self) -> Result<u64>;
+    /// Verify that the connected endpoint serves this runtime's configured network.
+    fn verify_endpoint(&self) -> Result<()> {
+        Err(Error::unsupported("This rail does not verify its endpoint"))
+    }
     /// The receipt of the transaction with the 32-byte hash `hash`, as the network holds it, or
     /// `None` while it holds none. A rail whose network does not find a transaction by a
     /// 32-byte hash refuses, and its caller looks the transaction up by its signed packet
@@ -65,6 +69,19 @@ pub trait RuntimeProvider {
         i: &crate::vendor::runtime::Installation,
         a: Option<&crate::vendor::runtime::Accounting>,
     ) -> Result<crate::vendor::runtime::Snapshot>;
+    /// Read live policy state for host admission of this exact preparation. Refuse a read
+    /// that cannot establish that the preparation's policy state is still current.
+    fn admission_snapshot(
+        &self,
+        i: &crate::vendor::runtime::Installation,
+        p: &crate::vendor::runtime::Prepared,
+        a: Option<&crate::vendor::runtime::Accounting>,
+    ) -> Result<crate::vendor::runtime::Snapshot> {
+        let _ = (i, p, a);
+        Err(Error::unsupported(
+            "This rail does not bind an admission snapshot",
+        ))
+    }
     fn action(
         &self,
         i: &crate::vendor::runtime::Installation,
@@ -172,6 +189,22 @@ pub trait RuntimeProvider {
         let _ = p;
         Ok(false)
     }
+    /// Whether this preparation is proven unable to have executed or to execute later, so
+    /// that it can no longer keep a server reservation open. Pass the retained signed packet,
+    /// if any, of the same operation, including when checking earlier preparation variants.
+    /// An observed status must come from a lookup of those exact signed bytes.
+    ///
+    /// The host checks every retained preparation and verifies that the record is unchanged
+    /// before release. A rail must explicitly opt into any fallback to ordinary history.
+    fn reservation_lapsed(
+        &self,
+        p: &crate::vendor::runtime::Prepared,
+        signed: Option<&crate::vendor::runtime::Signed>,
+        observed: Option<crate::vendor::runtime::Status>,
+    ) -> Result<bool> {
+        let _ = (p, signed, observed);
+        Ok(false)
+    }
     /// What the operation `p` adds to its wallet's figures when it executes, as the wallet
     /// counts it. A server keeps the figures that a wallet does not keep itself, and adds this
     /// once the operation's receipt confirms it. `None` for a rail without such a count.
@@ -221,6 +254,18 @@ pub trait RuntimeProvider {
         let _ = (i, action, ceiling);
         Err(Error::unsupported(
             "This rail does not bound the expense of an operation",
+        ))
+    }
+    /// Recheck the expense bound of a retained preparation before signing or sending it,
+    /// with the lower of the retained and current installation fee ceilings.
+    fn check_retained_fee(
+        &self,
+        p: &crate::vendor::runtime::Prepared,
+        max_fee_units: u128,
+    ) -> Result<()> {
+        let _ = (p, max_fee_units);
+        Err(Error::unsupported(
+            "This rail does not recheck the fee of a retained preparation",
         ))
     }
     /// The configuration version that a host takes for the wallet of `i` from the admission read
@@ -702,7 +747,7 @@ pub trait OwnerProvider {
 #[cfg(test)]
 mod defaults {
     use super::*;
-    /// A rail that implements only what it must, so every default answers.
+    /// A rail with the required hooks and an ordinary lapse proof.
     struct Bare;
     #[allow(unused_variables)]
     impl RuntimeProvider for Bare {
@@ -864,6 +909,9 @@ mod defaults {
         ) -> Result<Vec<crate::vendor::runtime::ObservedAuthorization>> {
             unimplemented!()
         }
+        fn lapsed(&self, _: &crate::vendor::runtime::Prepared) -> Result<bool> {
+            Ok(true)
+        }
         fn prepare_owner(
             &self,
             i: &crate::vendor::runtime::Installation,
@@ -999,6 +1047,31 @@ mod defaults {
     /// The code of a refusal of `result`: 3 is a rail that does not implement the call.
     pub(super) fn refused<T>(result: Result<T>) -> i32 {
         result.map(drop).unwrap_err().code
+    }
+    #[test]
+    fn a_rail_without_reservation_proof_keeps_the_hold() {
+        use crate::vendor::runtime::{Prepared, Signed, Status};
+        let prepared = Prepared(packet());
+        let signed = Signed(packet());
+        assert!(Bare.lapsed(&prepared).unwrap());
+        assert!(!Bare.reservation_lapsed(&prepared, None, None).unwrap());
+        for observed in [None, Some(Status::Prepared), Some(Status::Failed)] {
+            assert!(
+                !Bare
+                    .reservation_lapsed(&prepared, Some(&signed), observed)
+                    .unwrap()
+            );
+        }
+    }
+    #[test]
+    fn a_rail_without_admission_hooks_cannot_admit_a_preparation() {
+        let prepared = crate::vendor::runtime::Prepared(packet());
+        assert_eq!(
+            refused(Bare.admission_snapshot(&installation(), &prepared, None)),
+            3
+        );
+        assert_eq!(refused(Bare.verify_endpoint()), 3);
+        assert_eq!(refused(Bare.check_retained_fee(&prepared, 100)), 3);
     }
     /// A rail that does not verify a configuration change or sign a code transaction within a
     /// time bound is refused, never given an answer.

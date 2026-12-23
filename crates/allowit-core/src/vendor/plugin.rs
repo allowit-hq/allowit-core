@@ -340,6 +340,20 @@ pub trait ServerHooks: Sync {
     fn configure(&self, network: &str, config: &Value) -> Result<()>;
     /// The wallet profiles this rail offers.
     fn profiles(&self) -> &'static [ProfileInfo];
+    /// The payment workflow for this network and custody. An unsupported workflow cannot
+    /// authorize signing, release reservations or disclose unadmitted signed bytes. An
+    /// exact receipt can still be recovered and verified through the runtime.
+    fn payment_rules(&self, network: &str, custody: Custody) -> Result<PaymentRules> {
+        let _ = (network, custody);
+        Err(Error::unsupported(
+            "This rail does not declare a server payment workflow",
+        ))
+    }
+    /// Whether the server can return funds and close a policy wallet of this kind in one owner step.
+    fn closes_policy_wallet_in_one_step(&self, network: &str, kind: WalletKind) -> bool {
+        let _ = (network, kind);
+        false
+    }
     /// Verify a wallet sign-in signature over `message`.
     fn verify_sign_in(
         &self,
@@ -368,6 +382,32 @@ pub trait ServerHooks: Sync {
             "This rail does not price a native fee in a wallet's asset",
         ))
     }
+}
+
+/// Rail facts for the server's payment workflow. The host retains authority over policy
+/// evaluation, sender claims, receipt verification and reservation writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PaymentRules {
+    /// An unmarked legacy signed payment uses a sending-account envelope.
+    pub legacy_signed_envelope: bool,
+    /// Look for a receipt of signed bytes before expiry and before retry or status recovery.
+    pub early_receipt_recovery: bool,
+    /// A signed direct owner-wallet payment holds a reservation until settled or proven lapsed.
+    pub reserve_direct_owner_payments: bool,
+    /// The server pays the whole fee when it sends a direct payment with its own key.
+    pub server_pays_direct_fee: bool,
+    /// Host policy for this custody is evaluated against a preparation-bound snapshot.
+    pub host_admission_snapshot: bool,
+    /// Retained preparations need the rail's fee recheck before signing or sending.
+    pub recheck_retained_fee: bool,
+    /// Direct signed bytes require the server's admission mark or an exact final receipt
+    /// before disclosure.
+    pub require_admitted_signature: bool,
+    /// The server may use its owner-bound descriptor after checking the endpoint and live
+    /// installation, without importing a separate client bundle.
+    pub use_installed_descriptor: bool,
+    /// Continue looking for exact receipts of direct payments retired as expired.
+    pub recover_expired_receipts: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -499,5 +539,13 @@ mod tests {
             .price_fee("test:network", &Value::Null, "asset", 100)
             .unwrap_err();
         assert_eq!(refused.code, 3);
+        assert_eq!(
+            Hooks
+                .payment_rules("test:network", Custody::Owner)
+                .unwrap_err()
+                .code,
+            3
+        );
+        assert!(!Hooks.closes_policy_wallet_in_one_step("test:network", WalletKind::Simple));
     }
 }
