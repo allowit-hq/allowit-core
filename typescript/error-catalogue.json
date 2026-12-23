@@ -32,6 +32,7 @@
     {"code": "owner_balance_low", "for": "owner", "title": "Owner balance low"},
     {"code": "account_not_found", "for": "owner", "title": "Account not found"},
     {"code": "owner_step_open", "for": "owner", "title": "Owner step open"},
+    {"code": "owner_request_refused", "for": "owner", "title": "Owner request refused"},
     {"code": "signer_unavailable", "for": "owner", "title": "Signer unavailable"},
     {"code": "rail_element_unavailable", "for": "owner", "title": "Rail element unavailable"},
 
@@ -134,6 +135,7 @@
     {"code": "operation_changed", "for": "agent", "title": "Operation conflict"},
     {"code": "operation_unresolved", "for": "agent", "title": "Operation unresolved"},
     {"code": "operation_refused", "for": "agent", "title": "Operation refused"},
+    {"code": "sending_changed", "for": "agent", "title": "Operation sender changed"},
     {"code": "request_id_binds_other_input", "for": "agent", "title": "Request ID input mismatch"},
     {"code": "paid_service_mismatch", "for": "agent", "title": "Service context mismatch"},
     {"code": "challenge_already_paid", "for": "agent", "title": "Challenge in use"},
