@@ -103,6 +103,14 @@ pub struct Settled {
 pub trait SettlementProvider: Sync {
     /// The kinds that the service settles on `network`.
     fn supported(&self, network: &str) -> Result<Supported>;
+    /// Whether each settlement takes the next sequence number of the service's account, so that
+    /// a later one builds on it. The host then runs the settlements of one account one at a time,
+    /// for as long as a sent one can still execute. The default is `true`, which is safe for
+    /// every rail. A rail whose transactions name a recent block instead returns `false`: its
+    /// settlements do not wait for one another.
+    fn sequenced(&self) -> bool {
+        true
+    }
     /// Check the authorization of `request` against the ledger at `endpoint`, and submit
     /// nothing. `signer` is the identity of the service's key: the rail refuses a request that
     /// would move the service's own funds or name the service as a party.
