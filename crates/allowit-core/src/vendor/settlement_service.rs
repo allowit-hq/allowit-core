@@ -101,8 +101,9 @@ pub struct Settled {
 
 /// The settlement-service hook of a rail.
 pub trait SettlementProvider: Sync {
-    /// The kinds that the service settles on `network`.
-    fn supported(&self, network: &str) -> Result<Supported>;
+    /// The kinds that the service settles on `network`. `signer` is the identity of the service's
+    /// key, for a kind whose document names the account that pays the network fee.
+    fn supported(&self, network: &str, signer: &str) -> Result<Supported>;
     /// Whether each settlement takes the next sequence number of the service's account, so that
     /// a later one builds on it. The host then runs the settlements of one account one at a time,
     /// for as long as a sent one can still execute. The default is `true`, which is safe for
